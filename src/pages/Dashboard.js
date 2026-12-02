@@ -15,7 +15,7 @@ function RsvpRow({ rsvp, past, onCancel }) {
         <div className="bebas" style={{fontSize:24, color:'#fff'}}>{date.getDate()}</div>
       </div>
       <div style={{flex:1, minWidth:180}}>
-        <Link to="/events" style={{fontWeight:600, fontSize:14, color:'var(--navy)', textDecoration:'none'}}>{rsvp.events.title}</Link>
+        <Link to={`/events/${rsvp.event_id}`} style={{fontWeight:600, fontSize:14, color:'var(--navy)', textDecoration:'none'}}>{rsvp.events.title}</Link>
         <div style={{fontSize:12, color:'var(--muted)'}}>{rsvp.events.location} · {date.toLocaleTimeString('en-US',{hour:'numeric', minute:'2-digit'})} · {rsvp.kid_count} kid{rsvp.kid_count === 1 ? '' : 's'}</div>
       </div>
       {past ? <span className="badge badge-navy">Went</span> : (

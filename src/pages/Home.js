@@ -1,125 +1,145 @@
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { ArrowRight, Users, MapPin } from 'lucide-react'
 import { useAuth } from '../lib/AuthContext'
-
-const CATEGORIES = [
-  { icon: '🏕️', name: 'Camping trips', tag: 'Outdoors', desc: 'Group overnight adventures in the wild with fellow dads and kids.', slug: 'Camp' },
-  { icon: '🔨', name: 'Build together', tag: 'Build', desc: 'Birdhouses, go-karts, rockets — build something real with your hands.', slug: 'Build' },
-  { icon: '🗺️', name: 'Scavenger hunts', tag: 'Explore', desc: 'Epic city-wide and park adventures with clues, challenges, and prizes.', slug: 'Explore' },
-  { icon: '🍕', name: 'Cooking battles', tag: 'Cook', desc: 'Dad-and-kid cook-off competitions. Warning: very messy, very fun.', slug: 'Cook' },
-  { icon: '🎨', name: 'Art projects', tag: 'Create', desc: 'Concrete planters, murals, tie-dye — get your hands dirty.', slug: 'Create' },
-]
+import { supabase } from '../lib/supabase'
+import { loadEvents, TRIBES, LIVE_TRIBE, nextSaturday, fmt } from '../lib/events'
+import { CATEGORY_LIST } from '../lib/categories'
+import CategoryIcon from '../components/CategoryIcon'
+import EventRow from '../components/EventRow'
+import mark from '../brand/mark-primary.svg'
+import markReverse from '../brand/mark-reverse.svg'
 
 export default function Home({ onSignupClick }) {
   const { user } = useAuth()
+  const [events, setEvents] = useState(null)
+  const [mine, setMine] = useState([])
+
+  useEffect(() => { loadEvents().then(list => setEvents(list.slice(0, 5))) }, [])
+  useEffect(() => {
+    if (!user) { setMine([]); return }
+    supabase.from('rsvps').select('event_id').eq('member_id', user.id).then(({ data }) => setMine((data || []).map(r => r.event_id)))
+  }, [user])
+
+  const sat = nextSaturday()
   return (
     <div>
-      <section style={{background:'var(--navy)', padding:'clamp(70px,11vw,110px) 1.5rem clamp(80px,12vw,120px)', textAlign:'center', position:'relative', overflow:'hidden'}}>
-        <div style={{display:'inline-block', background:'rgba(245,166,35,0.15)', color:'var(--amber)', border:'1px solid rgba(245,166,35,0.3)', borderRadius:20, padding:'5px 18px', fontSize:13, marginBottom:24}}>
-          🎉 A community for dads and their kids
-        </div>
-        <h1 className="bebas" style={{fontSize:'clamp(52px,14vw,96px)', color:'#fff', lineHeight:0.95, marginBottom:10}}>
-          <span style={{color:'var(--amber)'}}>Saturdays</span> are<br/>Daddurdays
-        </h1>
-        <div className="bebas" style={{fontSize:'clamp(14px,4vw,26px)', color:'rgba(255,255,255,0.45)', letterSpacing:4, marginBottom:20}}>
-          Every Saturday is an Adventure
-        </div>
-        <p style={{fontSize:'clamp(15px,3.5vw,18px)', color:'rgba(255,255,255,0.65)', maxWidth:540, margin:'0 auto 40px', lineHeight:1.65}}>
-          Join the Daddurday Fun Club — where dads and kids make memories that last forever.
-        </p>
-        <div style={{display:'flex', gap:12, justifyContent:'center', flexWrap:'wrap'}}>
-          {user ? (
-            <Link to="/dashboard" className="btn btn-primary btn-lg">Go to my dashboard →</Link>
-          ) : (
-            <>
-              <button className="btn btn-primary btn-lg" onClick={onSignupClick}>Join the Club — It's Free</button>
-              <Link to="/activities" className="btn btn-lg" style={{background:'transparent', color:'#fff', border:'1.5px solid rgba(255,255,255,0.25)'}}>Explore Activities</Link>
-            </>
-          )}
+      {/* Hero */}
+      <section className="hero">
+        <div className="hero-inner">
+          <div>
+            <div className="eyebrow slash-eyebrow">The club for dads &amp; kids</div>
+            <h1>Saturdays are Daddurdays<span style={{ color: 'var(--brand-orange)' }}>.</span></h1>
+            <p className="hero-lede">More time together. More things to do. A local community for dads and kids.</p>
+            <div className="hero-actions">
+              <Link to="/events" className="btn btn-primary">Find an event <ArrowRight size={18} strokeWidth={2} /></Link>
+              {user
+                ? <Link to="/dashboard" className="btn btn-secondary">My dashboard</Link>
+                : <button onClick={onSignupClick} className="btn btn-secondary">Join free</button>}
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, color: 'var(--brand-slate)' }}>
+              <Users size={18} strokeWidth={1.75} aria-hidden="true" /> All kinds of dads. All kinds of Saturdays.
+            </div>
+          </div>
+          <div className="hero-mark">
+            <img src={mark} alt="" width="420" height="225" />
+            <div style={{ marginTop: 20, fontSize: 13, fontWeight: 700, letterSpacing: '0.10em' }}>
+              ANY ACTIVITY. ANYWHERE. <span style={{ color: 'var(--accent-text)' }}>TOGETHER.</span>
+            </div>
+          </div>
         </div>
       </section>
 
-      <div style={{background:'var(--amber)', padding:'24px 1.5rem', display:'grid', gridTemplateColumns:'repeat(2,1fr)', gap:16}}>
-        {[['Every','Saturday'],['Free','To join'],['All ages','Kids welcome'],['Dana Point','& growing']].map(([num, label]) => (
-          <div key={label} style={{textAlign:'center'}}>
-            <div className="bebas" style={{fontSize:'clamp(28px,7vw,38px)', color:'var(--navy)'}}>{num}</div>
-            <div style={{fontSize:11, color:'rgba(26,26,46,0.65)', marginTop:2, fontWeight:500}}>{label}</div>
-          </div>
-        ))}
-      </div>
+      <div className="home-order">
+        {/* Activity strip */}
+        <nav className="home-activities activity-strip" aria-label="Browse activities by type">
+          {CATEGORY_LIST.map(c => (
+            <Link key={c} to={`/activities?category=${c}`}><CategoryIcon category={c} size={24} /><span>{c}</span></Link>
+          ))}
+        </nav>
 
-      <section className="section" id="activities">
-        <div className="section-inner">
-          <div className="section-tag">What we do</div>
-          <div className="section-title">Pick your adventure</div>
-          <div className="section-sub">From building birdhouses to hiking trails — there's always something epic to do with your kid this Daddurday.</div>
-          <div style={{display:'grid', gridTemplateColumns:'repeat(2,1fr)', gap:14}}>
-            {CATEGORIES.map(cat => (
-              <Link key={cat.slug} to={`/activities?category=${cat.slug}`} className="card" style={{borderRadius:14, padding:'18px 16px', cursor:'pointer', background:'#fff', textDecoration:'none', display:'block', position:'relative', border:'1.5px solid var(--border)'}}>
-                <div style={{position:'absolute', top:12, right:12, background:'var(--amber-light)', color:'var(--amber-dark)', borderRadius:4, padding:'2px 8px', fontSize:10, fontWeight:500}}>{cat.tag}</div>
-                <div style={{fontSize:'clamp(26px,6vw,34px)', marginBottom:10}}>{cat.icon}</div>
-                <div style={{fontSize:'clamp(13px,3vw,15px)', fontWeight:600, color:'var(--navy)', marginBottom:5}}>{cat.name}</div>
-                <div style={{fontSize:12, color:'var(--muted)', lineHeight:1.45}}>{cat.desc}</div>
-              </Link>
-            ))}
-            <Link to="/activities" className="card" style={{borderRadius:14, padding:'18px 16px', cursor:'pointer', background:'var(--navy)', border:'1.5px solid var(--navy)', display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', textAlign:'center', textDecoration:'none'}}>
-              <div style={{fontSize:28, marginBottom:8}}>✨</div>
-              <div style={{fontSize:13, fontWeight:600, color:'var(--amber)', marginBottom:4}}>See all activities</div>
+        {/* Make a plan */}
+        <section className="home-events section">
+          <div className="section-inner">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap', marginBottom: 24 }}>
+              <div>
+                <div className="eyebrow">This Saturday / {fmt.day(sat)} {fmt.mon(sat)}</div>
+                <h2 className="section-title" style={{ margin: '8px 0 0' }}>Make a plan.</h2>
+              </div>
+              <div className="btn btn-secondary btn-sm" style={{ cursor: 'default', gap: 8 }}>
+                <MapPin size={18} strokeWidth={1.75} aria-hidden="true" /> {LIVE_TRIBE}
+              </div>
+            </div>
+            {events === null ? <div className="loading-center"><div className="spinner" /></div>
+              : events.length === 0 ? (
+                <div style={{ padding: '32px 0', borderTop: '1px solid var(--border-subtle)', borderBottom: '1px solid var(--border-subtle)' }}>
+                  <p style={{ fontSize: 17, fontWeight: 600, marginBottom: 6 }}>Nothing scheduled near you yet.</p>
+                  <p style={{ color: 'var(--brand-slate)', marginBottom: 16 }}>Browse the activity library for a plan you can do this Saturday.</p>
+                  <Link to="/activities" className="btn btn-secondary btn-sm">Activity library</Link>
+                </div>
+              ) : (
+                <div className="event-list">{events.map(ev => <EventRow key={ev.id} ev={ev} going={mine.includes(ev.id)} />)}</div>
+              )}
+            <Link to="/events" className="link-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: 20, minHeight: 44 }}>
+              View all events <ArrowRight size={18} strokeWidth={2} />
             </Link>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <section className="section section-alt">
-        <div className="section-inner">
-          <div style={{display:'flex', alignItems:'flex-end', justifyContent:'space-between', flexWrap:'wrap', gap:12, marginBottom:32}}>
-            <div><div className="section-tag">Upcoming meetups</div><div className="section-title" style={{marginBottom:0}}>Save the date, Dad</div></div>
-            <Link to="/events" className="btn btn-secondary btn-sm">View all events →</Link>
-          </div>
-          <div style={{background:'var(--navy)', borderRadius:16, padding:'clamp(28px,5vw,40px)', textAlign:'center'}}>
-            <div style={{fontSize:40, marginBottom:16}}>📅</div>
-            <div className="bebas" style={{fontSize:'clamp(22px,5vw,32px)', color:'#fff', marginBottom:8}}>Real Daddurday meetups</div>
-            <p style={{color:'rgba(255,255,255,0.55)', fontSize:15, marginBottom:24, maxWidth:420, margin:'0 auto 24px'}}>Browse upcoming events and grab your spot.</p>
-            <Link to="/events" className="btn btn-primary">See upcoming events</Link>
-          </div>
-        </div>
-      </section>
-
-      <section className="section">
-        <div className="section-inner">
-          <div style={{display:'flex', alignItems:'flex-end', justifyContent:'space-between', flexWrap:'wrap', gap:12, marginBottom:32}}>
-            <div><div className="section-tag">Dad blog</div><div className="section-title" style={{marginBottom:0}}>Tips, stories & ideas</div></div>
-            <Link to="/blog" className="btn btn-secondary btn-sm">Read all posts →</Link>
-          </div>
-          <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(280px,1fr))', gap:20}}>
-            {[
-              {emoji:'🌄', bg:'#F0EFFE', cat:'OUR STORY', title:'How a Book, a Hike in Texas, and Two Daughters Created Daddurday', slug:'how-daddurday-started'},
-              {emoji:'🏕️', bg:'#FFF3DC', cat:'CAMPING', title:'We Tried Every Campsite Within 30 Miles of Dana Point', slug:'best-campsites-dana-point'},
-              {emoji:'🔨', bg:'#E8F8F0', cat:'BUILD TOGETHER', title:"The Day We Built a Birdhouse and Almost Lost a Finger", slug:'birdhouse-build-day'},
-            ].map(post => (
-              <Link key={post.slug} to={`/blog/${post.slug}`} style={{textDecoration:'none'}} className="card">
-                <div style={{height:140, background:post.bg, display:'flex', alignItems:'center', justifyContent:'center', fontSize:46}}>{post.emoji}</div>
-                <div style={{padding:18}}>
-                  <div style={{fontSize:10, fontWeight:600, color:'var(--amber)', letterSpacing:1, marginBottom:7}}>{post.cat}</div>
-                  <div style={{fontSize:14, fontWeight:600, color:'var(--navy)', lineHeight:1.4, marginBottom:8}}>{post.title}</div>
-                  <div style={{fontSize:12, color:'var(--amber)', fontWeight:600}}>Read more →</div>
-                </div>
-              </Link>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {!user && (
-        <div style={{padding:'0 1.5rem clamp(48px,8vw,80px)'}}>
-          <div style={{maxWidth:1080, margin:'0 auto', background:'var(--navy)', borderRadius:18, padding:'clamp(36px,7vw,64px) clamp(20px,5vw,48px)', textAlign:'center'}}>
-            <div className="bebas" style={{fontSize:'clamp(28px,8vw,52px)', color:'#fff', marginBottom:12}}>
-              Ready to join the<br/><span style={{color:'var(--amber)'}}>Daddurday Fun Club?</span>
+        <div className="home-rest">
+          {/* Story quote */}
+          <section className="section section-dark">
+            <div className="section-inner split-2">
+              <div>
+                <div className="eyebrow eyebrow-dark">The reason we started</div>
+                <p className="display" style={{ fontSize: 'var(--fs-h2)', lineHeight: 1.05, margin: '16px 0 20px' }}>“We could though. We just have to decide to.”</p>
+                <p style={{ color: 'rgba(246,241,232,0.85)', maxWidth: 420, marginBottom: 20 }}>One small decision can turn an ordinary Saturday into something they remember.</p>
+                <Link to="/our-story" style={{ color: 'var(--brand-orange)', fontWeight: 700, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44 }}>
+                  Read our story <ArrowRight size={18} strokeWidth={2} />
+                </Link>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'center' }}>
+                <img src={markReverse} alt="" width="320" height="171" style={{ width: '100%', maxWidth: 320, height: 'auto', opacity: 0.95 }} />
+              </div>
             </div>
-            <p style={{color:'rgba(255,255,255,0.55)', fontSize:'clamp(14px,3.5vw,16px)', marginBottom:32}}>Free to join. Real community. Epic Saturdays.</p>
-            <button className="btn btn-primary btn-lg" onClick={onSignupClick}>Join Free — Takes 2 Minutes</button>
-          </div>
+          </section>
+
+          {/* Tribes */}
+          <section className="section">
+            <div className="section-inner">
+              <div className="eyebrow">One club / many tribes</div>
+              <h2 className="section-title" style={{ marginTop: 8 }}>Local by design.</h2>
+              <p className="section-sub">Different places. Different Saturdays. Same club.</p>
+              <div className="tribe-cards">
+                {TRIBES.map(t => (
+                  <Link key={t.name} to="/tribes" className="tribe-card" style={{ textDecoration: 'none', color: 'var(--brand-navy)' }}>
+                    <img src={mark} alt="" width="56" height="30" style={{ width: 56, height: 'auto' }} />
+                    <div>
+                      <div className="eyebrow">{t.status === 'founding' ? 'Founding tribe' : 'Planned tribe'}</div>
+                      <div className="display" style={{ fontSize: 26, textTransform: 'none', letterSpacing: '-0.02em', marginTop: 2 }}>{t.name}</div>
+                      <div style={{ fontSize: 14, color: 'var(--brand-slate)' }}>{t.region}</div>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          {/* Join CTA */}
+          <section className="section section-alt">
+            <div className="section-inner" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 24, flexWrap: 'wrap' }}>
+              <div>
+                <div className="eyebrow">The next Saturday is yours.</div>
+                <h2 className="section-title" style={{ marginTop: 8, marginBottom: 4 }}>Show up. Have fun.</h2>
+                <p style={{ color: 'var(--brand-slate)' }}>Start with one Saturday.</p>
+              </div>
+              {user
+                ? <Link to="/events" className="btn btn-primary">Find an event <ArrowRight size={18} strokeWidth={2} /></Link>
+                : <button onClick={onSignupClick} className="btn btn-primary">Join free <ArrowRight size={18} strokeWidth={2} /></button>}
+            </div>
+          </section>
         </div>
-      )}
+      </div>
     </div>
   )
 }

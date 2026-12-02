@@ -7,6 +7,7 @@ import Footer from './components/Footer'
 import { SignupModal, LoginModal, ResetPasswordModal } from './components/AuthModals'
 import Home from './pages/Home'
 import Events from './pages/Events'
+import EventDetail from './pages/EventDetail'
 import { BlogIndex, BlogPost } from './pages/Blog'
 import Activities from './pages/Activities'
 import About from './pages/About'
@@ -59,6 +60,7 @@ function AppContent() {
       <Routes>
         <Route path="/" element={<Home onSignupClick={openSignup} />} />
         <Route path="/events" element={<Events onSignupClick={openSignup} />} />
+        <Route path="/events/:id" element={<EventDetail onSignupClick={openSignup} onLoginClick={openLogin} />} />
         <Route path="/blog" element={<BlogIndex />} />
         <Route path="/blog/:slug" element={<BlogPost />} />
         <Route path="/activities" element={<Activities onSignupClick={openSignup} />} />
