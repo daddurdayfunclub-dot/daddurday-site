@@ -132,10 +132,62 @@ export function SignupModal({ onClose, onSwitchToLogin }) {
 }
 
 export function LoginModal({ onClose, onSwitchToSignup }) {
-  const { signIn } = useAuth()
+  const { signIn, requestPasswordReset } = useAuth()
   const [form, setForm] = useState({ email: '', password: '' })
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [mode, setMode] = useState('login') // 'login' | 'forgot' | 'sent'
+
+  async function handleReset() {
+    if (!form.email) { setError('Enter your email address first.'); return }
+    setLoading(true); setError('')
+    try {
+      await requestPasswordReset(form.email.trim())
+      setMode('sent')
+    } catch (e) {
+      setError(e.message || 'Could not send the reset email. Please try again.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  if (mode !== 'login') {
+    return (
+      <div className="modal-overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
+        <div className="modal">
+          <button className="modal-close" onClick={onClose} aria-label="Close">✕</button>
+          {mode === 'forgot' ? (
+            <>
+              <div className="modal-title">Reset your password</div>
+              <div className="modal-sub">Enter the email you signed up with and we'll send you a link to choose a new password.</div>
+              <div className="form-group" style={{marginBottom:24}}>
+                <label className="form-label">Email address</label>
+                <input className="form-input" type="email" autoComplete="email" placeholder="you@email.com" value={form.email}
+                  onChange={e => setForm(f => ({...f, email: e.target.value}))}
+                  onKeyDown={e => e.key === 'Enter' && handleReset()} />
+              </div>
+              <button className="btn btn-primary btn-full btn-lg" onClick={handleReset} disabled={loading}>
+                {loading ? <span className="spinner"/> : 'Send reset link'}
+              </button>
+              {error && <p className="form-error" style={{marginTop:8}}>{error}</p>}
+              <p style={{textAlign:'center', marginTop:16, fontSize:13, color:'var(--muted)'}}>
+                <button type="button" onClick={() => { setMode('login'); setError('') }} style={{background:'none', border:'none', color:'var(--amber)', cursor:'pointer', fontWeight:600, fontFamily:'inherit', fontSize:13}}>← Back to log in</button>
+              </p>
+            </>
+          ) : (
+            <div style={{textAlign:'center', padding:'12px 0'}}>
+              <div style={{fontSize:48, marginBottom:16}}>📬</div>
+              <div className="modal-title">Check your email</div>
+              <div className="modal-sub" style={{marginBottom:0}}>
+                If an account exists for <strong>{form.email}</strong>, a reset link is on its way. Click it to choose a new password.
+              </div>
+              <button className="btn btn-primary btn-full btn-lg" style={{marginTop:24}} onClick={onClose}>Got it</button>
+            </div>
+          )}
+        </div>
+      </div>
+    )
+  }
 
   async function handleLogin() {
     setLoading(true); setError('')
@@ -169,9 +221,68 @@ export function LoginModal({ onClose, onSwitchToSignup }) {
           {loading ? <span className="spinner"/> : 'Log in'}
         </button>
         {error && <p className="form-error" style={{marginTop:8}}>{error}</p>}
-        <p style={{textAlign:'center', marginTop:16, fontSize:13, color:'var(--muted)'}}>
+        <p style={{textAlign:'center', marginTop:12, fontSize:13}}>
+          <button type="button" onClick={() => { setMode('forgot'); setError('') }} style={{background:'none', border:'none', color:'var(--muted)', cursor:'pointer', textDecoration:'underline', fontFamily:'inherit', fontSize:13}}>Forgot your password?</button>
+        </p>
+        <p style={{textAlign:'center', marginTop:8, fontSize:13, color:'var(--muted)'}}>
           Not a member yet? <a onClick={onSwitchToSignup} style={{color:'var(--amber)', cursor:'pointer', fontWeight:600}}>Join free</a>
         </p>
+      </div>
+    </div>
+  )
+}
+
+export function ResetPasswordModal() {
+  const { updatePassword, setRecovering } = useAuth()
+  const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [done, setDone] = useState(false)
+
+  async function handleSave() {
+    if (password.length < 8) { setError('Use at least 8 characters.'); return }
+    if (password !== confirm) { setError("Passwords don't match."); return }
+    setLoading(true); setError('')
+    try {
+      await updatePassword(password)
+      setDone(true)
+    } catch (e) {
+      setError(e.message || 'Could not update your password. Try the reset link again.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <div className="modal-overlay">
+      <div className="modal">
+        {done ? (
+          <div style={{textAlign:'center', padding:'12px 0'}}>
+            <div style={{fontSize:48, marginBottom:16}}>✅</div>
+            <div className="modal-title">Password updated</div>
+            <div className="modal-sub" style={{marginBottom:0}}>You're logged in. See you Saturday.</div>
+            <button className="btn btn-primary btn-full btn-lg" style={{marginTop:24}} onClick={() => setRecovering(false)}>Let's go</button>
+          </div>
+        ) : (
+          <>
+            <div className="modal-title">Choose a new password</div>
+            <div className="modal-sub">At least 8 characters.</div>
+            <div className="form-group">
+              <label className="form-label">New password</label>
+              <input className="form-input" type="password" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} />
+            </div>
+            <div className="form-group" style={{marginBottom:24}}>
+              <label className="form-label">Confirm new password</label>
+              <input className="form-input" type="password" autoComplete="new-password" value={confirm} onChange={e => setConfirm(e.target.value)}
+                onKeyDown={e => e.key === 'Enter' && handleSave()} />
+            </div>
+            <button className="btn btn-primary btn-full btn-lg" onClick={handleSave} disabled={loading}>
+              {loading ? <span className="spinner"/> : 'Save new password'}
+            </button>
+            {error && <p className="form-error" style={{marginTop:8}}>{error}</p>}
+          </>
+        )}
       </div>
     </div>
   )

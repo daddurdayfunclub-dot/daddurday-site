@@ -10,6 +10,7 @@ export function AuthProvider({ children }) {
   const [member, setMember] = useState(null)
   const [kids, setKids] = useState([])
   const [loading, setLoading] = useState(true)
+  const [recovering, setRecovering] = useState(false)
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -18,7 +19,9 @@ export function AuthProvider({ children }) {
       else setLoading(false)
     })
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      // Arrived from a password-reset email: show the 'choose a new password' screen
+      if (event === 'PASSWORD_RECOVERY') setRecovering(true)
       setUser(session?.user ?? null)
       if (session?.user) fetchMemberData(session.user.id, session.user.email)
       else { setMember(null); setKids([]); setLoading(false) }
@@ -107,12 +110,25 @@ export function AuthProvider({ children }) {
     setUser(null); setMember(null); setKids([])
   }
 
+  async function requestPasswordReset(email) {
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: window.location.origin
+    })
+    if (error) throw error
+  }
+
+  async function updatePassword(password) {
+    const { error } = await supabase.auth.updateUser({ password })
+    if (error) throw error
+    setRecovering(false)
+  }
+
   async function refreshMemberData() {
     if (user) await fetchMemberData(user.id, user.email)
   }
 
   return (
-    <AuthContext.Provider value={{ user, member, kids, loading, signUp, signIn, signOut, refreshMemberData }}>
+    <AuthContext.Provider value={{ user, member, kids, loading, recovering, setRecovering, signUp, signIn, signOut, refreshMemberData, requestPasswordReset, updatePassword }}>
       {children}
     </AuthContext.Provider>
   )

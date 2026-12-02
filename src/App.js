@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react'
 import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom'
 import { track } from './lib/track'
-import { AuthProvider } from './lib/AuthContext'
+import { AuthProvider, useAuth } from './lib/AuthContext'
 import Nav from './components/Nav'
 import Footer from './components/Footer'
-import { SignupModal, LoginModal } from './components/AuthModals'
+import { SignupModal, LoginModal, ResetPasswordModal } from './components/AuthModals'
 import Home from './pages/Home'
 import Events from './pages/Events'
 import { BlogIndex, BlogPost } from './pages/Blog'
@@ -26,6 +26,7 @@ function RouteEffects() {
 function AppContent() {
   const [showSignup, setShowSignup] = useState(false)
   const [showLogin, setShowLogin] = useState(false)
+  const { recovering } = useAuth()
   const openSignup = () => { setShowLogin(false); setShowSignup(true); track('signup_open') }
   const openLogin = () => { setShowSignup(false); setShowLogin(true) }
 
@@ -45,6 +46,7 @@ function AppContent() {
       </Routes>
       <Footer onSignupClick={openSignup} />
       {showSignup && <SignupModal onClose={() => setShowSignup(false)} onSwitchToLogin={openLogin} />}
+      {recovering && <ResetPasswordModal />}
       {showLogin && <LoginModal onClose={() => setShowLogin(false)} onSwitchToSignup={openSignup} />}
     </>
   )
