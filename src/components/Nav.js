@@ -31,6 +31,9 @@ export default function Nav({ onSignupClick, onLoginClick }) {
         <div className="nav-right">
           {user ? (
             <>
+              {member?.is_admin && (
+                <Link to="/admin" className="btn btn-sm nav-admin" style={{color:'var(--amber)', border:'1.5px solid rgba(245,166,35,0.5)', background:'transparent'}}>Admin</Link>
+              )}
               <Link to="/dashboard" className="btn btn-secondary btn-sm" style={{color:'rgba(255,255,255,0.8)', borderColor:'rgba(255,255,255,0.2)'}}>
                 👋 {member?.first_name || 'Dashboard'}
               </Link>
@@ -55,6 +58,7 @@ export default function Nav({ onSignupClick, onLoginClick }) {
         {user ? (
           <>
             <Link to="/dashboard" onClick={() => setMenuOpen(false)}>My Dashboard</Link>
+            {member?.is_admin && <Link to="/admin" onClick={() => setMenuOpen(false)} style={{color:'var(--amber)'}}>Admin</Link>}
             <a onClick={handleSignOut} style={{cursor:'pointer', color:'var(--amber)'}}>Sign Out</a>
           </>
         ) : (

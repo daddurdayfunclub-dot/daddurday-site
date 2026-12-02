@@ -81,12 +81,13 @@ export default function Activities({ onSignupClick }) {
 
   async function toggleSave(activityId) {
     if (!user) { onSignupClick(); return }
+    if (!activityId) return // sample content without a database id can't be saved
     if (saved.includes(activityId)) {
-      await supabase.from('saved_activities').delete().eq('member_id', user.id).eq('activity_id', activityId)
-      setSaved(s => s.filter(id => id !== activityId))
+      const { error } = await supabase.from('saved_activities').delete().eq('member_id', user.id).eq('activity_id', activityId)
+      if (!error) setSaved(s => s.filter(id => id !== activityId))
     } else {
-      await supabase.from('saved_activities').insert({ member_id: user.id, activity_id: activityId })
-      setSaved(s => [...s, activityId])
+      const { error } = await supabase.from('saved_activities').insert({ member_id: user.id, activity_id: activityId })
+      if (!error) setSaved(s => [...s, activityId])
     }
   }
 
