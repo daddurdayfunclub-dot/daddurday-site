@@ -130,7 +130,7 @@ export default function Dashboard() {
                 {savedActivities.map(saved => saved.activities && (
                   <div key={saved.id} style={{background:'#fff', border:'1px solid var(--border)', borderRadius:12, padding:18}}>
                     <div style={{fontWeight:600, fontSize:14, color:'var(--navy)', marginBottom:6}}>{saved.activities.title}</div>
-                    <Link to={`/activities?activity=${saved.activity_id}`} className="btn btn-secondary btn-sm btn-full">View guide →</Link>
+                    <Link to={`/activities/${saved.activity_id}`} className="btn btn-secondary btn-sm btn-full">View guide →</Link>
                   </div>
                 ))}
               </div>

@@ -11,6 +11,7 @@ import EventDetail from './pages/EventDetail'
 import HostEvent from './pages/HostEvent'
 import { BlogIndex, BlogPost } from './pages/Blog'
 import Activities from './pages/Activities'
+import ActivityGuide from './pages/ActivityGuide'
 import About from './pages/About'
 import Tribes from './pages/Tribes'
 import Dashboard from './pages/Dashboard'
@@ -67,6 +68,7 @@ function AppContent() {
         <Route path="/blog" element={<BlogIndex />} />
         <Route path="/blog/:slug" element={<BlogPost />} />
         <Route path="/activities" element={<Activities onSignupClick={openSignup} />} />
+        <Route path="/activities/:id" element={<ActivityGuide onSignupClick={openSignup} />} />
         <Route path="/our-story" element={<About onSignupClick={openSignup} />} />
         <Route path="/about" element={<Navigate to="/our-story" replace />} />
         <Route path="/tribes" element={<Tribes onSignupClick={openSignup} />} />
