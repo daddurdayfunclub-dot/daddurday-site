@@ -9,6 +9,7 @@ import { Link, Navigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
 import { ageOf } from '../lib/kids'
+import { ROLES, ROLE_INFO, roleOf, isOwner, isAdminLevel, isChief, isStaff } from '../lib/roles'
 import RichEditor from '../components/RichEditor'
 import CoverPhotoInput from '../components/CoverPhotoInput'
 import { looksLikeHtml, legacyTextToHtml, sectionsToHtml } from '../lib/richText'
@@ -16,10 +17,11 @@ import { looksLikeHtml, legacyTextToHtml, sectionsToHtml } from '../lib/richText
 const EVENT_CATEGORIES = ['Outdoors', 'Build', 'Cooking', 'Camping']
 const ACTIVITY_CATEGORIES = ['Camping', 'Building', 'Scavenger Hunt', 'Cooking', 'Art']
 const TABS = [
-  { id: 'events', label: '📅 Events' },
-  { id: 'blog', label: '📖 Blog' },
-  { id: 'activities', label: '🏕️ Activities' },
-  { id: 'stats', label: '📊 Stats' },
+  { id: 'events', label: 'Events', staff: true },
+  { id: 'blog', label: 'Blog', staff: true },
+  { id: 'activities', label: 'Activities', staff: true },
+  { id: 'members', label: 'Members', staff: false },
+  { id: 'stats', label: 'Stats', staff: false },
 ]
 
 // ---------- small helpers ----------
@@ -40,6 +42,12 @@ function fmtDate(iso, withTime = true) {
 
 function slugify(text) {
   return text.toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80)
+}
+
+function StatusBadge({ item, me }) {
+  if (item.published) return <span className="badge badge-green">Live</span>
+  if (item.created_by && item.created_by !== me?.id) return <span className="badge badge-red">Needs review</span>
+  return <span className="badge badge-amber">{isChief(me) ? 'Waiting for approval' : 'Draft'}</span>
 }
 
 function Field({ label, hint, children }) {
@@ -230,6 +238,7 @@ function Attendees({ event, onClose, onChanged }) {
 }
 
 function EventsAdmin({ toast }) {
+  const { member: me } = useAuth()
   const [events, setEvents] = useState(null)
   const [counts, setCounts] = useState({})
   const [editing, setEditing] = useState(null)
@@ -237,7 +246,9 @@ function EventsAdmin({ toast }) {
   const [showPast, setShowPast] = useState(false)
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from('events').select('*').order('event_date', { ascending: true })
+    let q = supabase.from('events').select('*').order('event_date', { ascending: true })
+    if (!isAdminLevel(me)) q = q.eq('created_by', me.id)
+    const { data } = await q
     setEvents(data || [])
     const { data: r } = await supabase.from('rsvps').select('event_id, kid_count, kid_ids')
     const c = {}
@@ -247,7 +258,7 @@ function EventsAdmin({ toast }) {
       c[x.event_id].kids += x.kid_ids?.length || Number(x.kid_count) || 0
     })
     setCounts(c)
-  }, [])
+  }, [me])
   useEffect(() => { load() }, [load])
 
   async function toggleActive(ev) {
@@ -310,6 +321,8 @@ function EventsAdmin({ toast }) {
 const EMPTY_POST = { title: '', slug: '', category: '', excerpt: '', content: '', cover_url: '', author_name: '', author_bio: '', published: false }
 
 function PostEditor({ initial, defaultAuthor, onClose, onSaved }) {
+  const { member: me } = useAuth()
+  const canPublish = isAdminLevel(me)
   const [form, setForm] = useState(initial.id
     ? { ...initial, content: looksLikeHtml(initial.content) ? initial.content : legacyTextToHtml(initial.content || '') }
     : { ...EMPTY_POST, author_name: defaultAuthor })
@@ -319,7 +332,7 @@ function PostEditor({ initial, defaultAuthor, onClose, onSaved }) {
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
 
   async function save(publishOverride) {
-    const published = publishOverride ?? form.published
+    const published = canPublish ? (publishOverride ?? form.published) : false
     if (!form.title || !form.slug || !form.author_name) { setError('Title, web address and author are required.'); return }
     setSaving(true); setError('')
     const row = {
@@ -334,7 +347,7 @@ function PostEditor({ initial, defaultAuthor, onClose, onSaved }) {
       : await supabase.from('blog_posts').insert(row)
     setSaving(false)
     if (error) setError(error.message.includes('slug') ? 'That web address is already used by another post.' : error.message)
-    else onSaved(published ? 'Post is live' : 'Draft saved')
+    else onSaved(published ? 'Post is live' : canPublish ? 'Draft saved' : 'Saved. Sent for approval.')
   }
 
   return (
@@ -353,8 +366,14 @@ function PostEditor({ initial, defaultAuthor, onClose, onSaved }) {
         <Field label="Author bio"><input className="form-input" value={form.author_bio || ''} onChange={e => set('author_bio', e.target.value)} /></Field>
       </Row>
       <div style={{ display: 'flex', gap: 10, marginTop: 8 }}>
-        <button className="btn btn-secondary btn-lg" style={{ flex: 1 }} onClick={() => save(false)} disabled={saving}>Save as draft</button>
-        <button className="btn btn-primary btn-lg" style={{ flex: 1 }} onClick={() => save(true)} disabled={saving}>{saving ? <span className="spinner" /> : (form.published ? 'Save' : 'Publish')}</button>
+        {canPublish ? (
+          <>
+            <button className="btn btn-secondary btn-lg" style={{ flex: 1 }} onClick={() => save(false)} disabled={saving}>{form.published ? 'Unpublish' : 'Save as draft'}</button>
+            <button className="btn btn-primary btn-lg" style={{ flex: 1 }} onClick={() => save(true)} disabled={saving}>{saving ? <span className="spinner" /> : (form.published ? 'Save' : 'Publish')}</button>
+          </>
+        ) : (
+          <button className="btn btn-primary btn-lg" style={{ flex: 1 }} onClick={() => save(false)} disabled={saving}>{saving ? <span className="spinner" /> : 'Save and send for approval'}</button>
+        )}
       </div>
       {error && <p className="form-error" style={{ marginTop: 8 }}>{error}</p>}
     </EditorModal>
@@ -362,12 +381,16 @@ function PostEditor({ initial, defaultAuthor, onClose, onSaved }) {
 }
 
 function BlogAdmin({ toast, defaultAuthor }) {
+  const { member: me } = useAuth()
   const [posts, setPosts] = useState(null)
   const [editing, setEditing] = useState(null)
   const load = useCallback(async () => {
-    const { data } = await supabase.from('blog_posts').select('*').order('published_at', { ascending: false })
-    setPosts(data || [])
-  }, [])
+    let q = supabase.from('blog_posts').select('*').order('published_at', { ascending: false })
+    if (!isAdminLevel(me)) q = q.eq('created_by', me.id)
+    const { data } = await q
+    // Posts waiting for review first
+    setPosts((data || []).sort((a, b) => Number(a.published) - Number(b.published)))
+  }, [me])
   useEffect(() => { load() }, [load])
 
   async function remove(p) {
@@ -387,13 +410,13 @@ function BlogAdmin({ toast, defaultAuthor }) {
           <div style={{ flex: 1, minWidth: 200 }}>
             <div style={{ fontWeight: 600, color: 'var(--navy)' }}>{p.title}</div>
             <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-              {p.published ? <span className="badge badge-green">Live</span> : <span className="badge badge-amber">Draft</span>} {p.category} · {fmtDate(p.published_at, false)}
+              <StatusBadge item={p} me={me} /> {p.category} · {p.author_name}
             </div>
           </div>
           <div style={{ display: 'flex', gap: 6 }}>
             <Link className="btn btn-secondary btn-sm" to={`/blog/${p.slug}`}>View</Link>
-            <button className="btn btn-secondary btn-sm" onClick={() => setEditing(p)}>Edit</button>
-            <ConfirmButton onConfirm={() => remove(p)} />
+            {(isAdminLevel(me) || !p.published) && <button className="btn btn-secondary btn-sm" onClick={() => setEditing(p)}>{!p.published && p.created_by !== me.id ? 'Review' : 'Edit'}</button>}
+            {(isAdminLevel(me) || !p.published) && <ConfirmButton onConfirm={() => remove(p)} />}
           </div>
         </div>
       ))}
@@ -404,9 +427,11 @@ function BlogAdmin({ toast, defaultAuthor }) {
 
 // ---------- Activities ----------
 
-const EMPTY_ACTIVITY = { title: '', category: 'Camping', description: '', difficulty: 'Easy', age_min: 3, age_max: 16, duration: '', cost_estimate: '', cover_url: '', body: '' }
+const EMPTY_ACTIVITY = { title: '', category: 'Camping', description: '', difficulty: 'Easy', age_min: 3, age_max: 16, duration: '', cost_estimate: '', cover_url: '', body: '', published: false }
 
 function ActivityEditor({ initial, onClose, onSaved }) {
+  const { member: me } = useAuth()
+  const canPublish = isAdminLevel(me)
   const [form, setForm] = useState(initial.id
     ? { ...initial, body: initial.content?.body_html || sectionsToHtml(initial.content || {}) }
     : EMPTY_ACTIVITY)
@@ -414,7 +439,8 @@ function ActivityEditor({ initial, onClose, onSaved }) {
   const [error, setError] = useState('')
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
 
-  async function save() {
+  async function save(publishOverride) {
+    const published = canPublish ? (publishOverride ?? form.published) : false
     if (!form.title || !form.category) { setError('Title and category are required.'); return }
     setSaving(true); setError('')
     const row = {
@@ -422,13 +448,14 @@ function ActivityEditor({ initial, onClose, onSaved }) {
       difficulty: form.difficulty || null, age_min: parseInt(form.age_min, 10) || 0, age_max: parseInt(form.age_max, 10) || 18,
       duration: form.duration?.trim() || null, cost_estimate: form.cost_estimate?.trim() || null,
       cover_url: form.cover_url || null,
+      published,
       content: { body_html: form.body || '' }
     }
     const { error } = initial.id
       ? await supabase.from('activities').update(row).eq('id', initial.id)
       : await supabase.from('activities').insert(row)
     setSaving(false)
-    if (error) setError(error.message); else onSaved(initial.id ? 'Activity updated' : 'Activity added')
+    if (error) setError(error.message); else onSaved(published ? 'Activity is live' : canPublish ? 'Draft saved' : 'Saved. Sent for approval.')
   }
 
   return (
@@ -450,19 +477,31 @@ function ActivityEditor({ initial, onClose, onSaved }) {
         <label className="form-label">The guide</label>
         <RichEditor value={form.body} onChange={v => set('body', v)} folder="activities" placeholder="Intro, then sections like Packing List, Steps, Recipes. Add photos of the finished project and a how-to video." />
       </div>
-      <button className="btn btn-primary btn-full btn-lg" onClick={save} disabled={saving}>{saving ? <span className="spinner" /> : 'Save activity'}</button>
+      <div style={{ display: 'flex', gap: 10 }}>
+        {canPublish ? (
+          <>
+            <button className="btn btn-secondary btn-lg" style={{ flex: 1 }} onClick={() => save(false)} disabled={saving}>{form.published ? 'Unpublish' : 'Save as draft'}</button>
+            <button className="btn btn-primary btn-lg" style={{ flex: 1 }} onClick={() => save(true)} disabled={saving}>{saving ? <span className="spinner" /> : (form.published ? 'Save' : 'Publish')}</button>
+          </>
+        ) : (
+          <button className="btn btn-primary btn-lg" style={{ flex: 1 }} onClick={() => save(false)} disabled={saving}>{saving ? <span className="spinner" /> : 'Save and send for approval'}</button>
+        )}
+      </div>
       {error && <p className="form-error" style={{ marginTop: 8 }}>{error}</p>}
     </EditorModal>
   )
 }
 
 function ActivitiesAdmin({ toast }) {
+  const { member: me } = useAuth()
   const [items, setItems] = useState(null)
   const [editing, setEditing] = useState(null)
   const load = useCallback(async () => {
-    const { data } = await supabase.from('activities').select('*').order('category').order('title')
-    setItems(data || [])
-  }, [])
+    let q = supabase.from('activities').select('*').order('category').order('title')
+    if (!isAdminLevel(me)) q = q.eq('created_by', me.id)
+    const { data } = await q
+    setItems((data || []).sort((a, b) => Number(a.published) - Number(b.published)))
+  }, [me])
   useEffect(() => { load() }, [load])
 
   async function remove(a) {
@@ -478,15 +517,77 @@ function ActivitiesAdmin({ toast }) {
         <div key={a.id} style={{ ...card, display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
           <div style={{ flex: 1, minWidth: 200 }}>
             <div style={{ fontWeight: 600, color: 'var(--navy)' }}>{a.title}</div>
-            <div style={{ fontSize: 12, color: 'var(--muted)' }}>{a.category} · {a.difficulty} · Ages {a.age_min}-{a.age_max} · {a.cover_url ? 'Has cover photo' : 'No cover photo'}</div>
+            <div style={{ fontSize: 12, color: 'var(--muted)' }}><StatusBadge item={a} me={me} /> {a.category} · {a.difficulty} · Ages {a.age_min}-{a.age_max}</div>
           </div>
           <div style={{ display: 'flex', gap: 6 }}>
-            <button className="btn btn-secondary btn-sm" onClick={() => setEditing(a)}>Edit</button>
+            {(isAdminLevel(me) || !a.published) && <button className="btn btn-secondary btn-sm" onClick={() => setEditing(a)}>{!a.published && a.created_by !== me.id ? 'Review' : 'Edit'}</button>}
             <ConfirmButton onConfirm={() => remove(a)} />
           </div>
         </div>
       ))}
       {editing && <ActivityEditor initial={editing} onClose={() => setEditing(null)} onSaved={msg => { setEditing(null); toast(msg); load() }} />}
+    </div>
+  )
+}
+
+// ---------- Members ----------
+
+function MembersAdmin({ toast }) {
+  const { member: me } = useAuth()
+  const [rows, setRows] = useState(null)
+  const [query, setQuery] = useState('')
+  const [pending, setPending] = useState(null) // { id, role }
+
+  const load = useCallback(async () => {
+    const { data } = await supabase.from('members').select('id, first_name, email, city, role, created_at, kids(id)').order('created_at', { ascending: false })
+    setRows(data || [])
+  }, [])
+  useEffect(() => { load() }, [load])
+
+  async function applyRole() {
+    const { error } = await supabase.rpc('set_member_role', { target: pending.id, new_role: pending.role })
+    if (error) toast(error.message, 'error'); else { toast('Role updated'); load() }
+    setPending(null)
+  }
+
+  if (!rows) return <div className="loading-center"><div className="spinner" style={{ borderTopColor: 'var(--navy)' }} /></div>
+  const q = query.trim().toLowerCase()
+  const list = q ? rows.filter(r => [r.first_name, r.email, r.city, r.role].some(v => (v || '').toLowerCase().includes(q))) : rows
+  const counts = rows.reduce((m, r) => ({ ...m, [r.role]: (m[r.role] || 0) + 1 }), {})
+
+  return (
+    <div>
+      <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginBottom: 16 }}>
+        <input className="form-input" style={{ maxWidth: 320 }} placeholder="Search name, email, city or role" value={query} onChange={e => setQuery(e.target.value)} aria-label="Search members" />
+        <div style={{ fontSize: 13, color: 'var(--muted)' }}>{rows.length} members · {ROLES.filter(r => counts[r]).map(r => `${counts[r]} ${ROLE_INFO[r].label.toLowerCase()}${counts[r] > 1 ? 's' : ''}`).join(' · ')}</div>
+      </div>
+      {!isOwner(me) && <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 12 }}>Only an owner can change roles.</p>}
+      {list.map(r => (
+        <div key={r.id} style={{ ...card, display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
+          <div style={{ flex: 1, minWidth: 220 }}>
+            <div style={{ fontWeight: 600, color: 'var(--navy)' }}>{r.first_name}{r.id === me.id ? ' (you)' : ''}</div>
+            <div style={{ fontSize: 12, color: 'var(--muted)' }}>{r.email} · {r.city} · {r.kids?.length || 0} kid{(r.kids?.length || 0) === 1 ? '' : 's'} · joined {fmtDate(r.created_at, false)}</div>
+          </div>
+          {isOwner(me) ? (
+            <select className="form-select" style={{ width: 150 }} value={r.role} aria-label={`Role for ${r.first_name}`}
+              onChange={e => setPending({ id: r.id, name: r.first_name, role: e.target.value, from: r.role })}>
+              {ROLES.map(x => <option key={x} value={x}>{ROLE_INFO[x].label}</option>)}
+            </select>
+          ) : <span className="badge badge-navy">{ROLE_INFO[r.role]?.label || r.role}</span>}
+        </div>
+      ))}
+      {pending && (
+        <EditorModal title="Change role?" onClose={() => setPending(null)}>
+          <p style={{ fontSize: 15, lineHeight: 1.6, marginBottom: 8 }}>
+            Make <strong>{pending.name}</strong> a <strong>{ROLE_INFO[pending.role].label}</strong> (currently {ROLE_INFO[pending.from].label})?
+          </p>
+          <p style={{ fontSize: 14, color: 'var(--muted)', marginBottom: 20 }}>{ROLE_INFO[pending.role].desc}.</p>
+          <div style={{ display: 'flex', gap: 10 }}>
+            <button className="btn btn-secondary btn-lg" style={{ flex: 1 }} onClick={() => setPending(null)}>Cancel</button>
+            <button className="btn btn-primary btn-lg" style={{ flex: 1 }} onClick={applyRole}>Yes, change role</button>
+          </div>
+        </EditorModal>
+      )}
     </div>
   )
 }
@@ -586,7 +687,7 @@ export default function Admin() {
 
   if (loading) return <div className="loading-center"><div className="spinner" style={{ borderTopColor: 'var(--navy)' }} /></div>
   if (!user) return <Navigate to="/" replace />
-  if (!member?.is_admin) return (
+  if (!isStaff(member)) return (
     <div style={{ textAlign: 'center', padding: '80px 20px' }}>
       <div style={{ fontSize: 48, marginBottom: 12 }}>🔒</div>
       <div style={{ fontSize: 20, fontWeight: 600, color: 'var(--navy)' }}>Admins only</div>
@@ -599,9 +700,10 @@ export default function Admin() {
       <div style={{ background: 'var(--navy)', padding: 'clamp(24px,4vw,40px) 1.5rem 0' }}>
         <div style={{ maxWidth: 1080, margin: '0 auto' }}>
           <div className="section-tag section-tag-dark">Admin</div>
-          <h1 className="bebas" style={{ fontSize: 'clamp(28px,5vw,40px)', color: '#fff' }}>Club headquarters</h1>
+          <h1 className="bebas" style={{ fontSize: 'clamp(28px,5vw,40px)', color: '#fff' }}>{isChief(member) ? 'Chief tools' : 'Club headquarters'}</h1>
+          <div style={{ color: 'rgba(255,255,255,0.6)', fontSize: 14 }}>Signed in as {ROLE_INFO[roleOf(member)].label}{isChief(member) ? '. Your events go live right away; blog posts and guides go to the owner for approval.' : ''}</div>
           <div style={{ display: 'flex', gap: 4, overflowX: 'auto', marginTop: 16 }}>
-            {TABS.map(t => (
+            {TABS.filter(t => t.staff || isAdminLevel(member)).map(t => (
               <button key={t.id} onClick={() => setTab(t.id)} style={{ padding: '10px 18px', borderRadius: '8px 8px 0 0', border: 'none', cursor: 'pointer', fontFamily: 'inherit', fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap', background: tab === t.id ? 'var(--gray)' : 'rgba(255,255,255,0.08)', color: tab === t.id ? 'var(--navy)' : 'rgba(255,255,255,0.7)' }}>{t.label}</button>
             ))}
           </div>
@@ -611,7 +713,8 @@ export default function Admin() {
         {tab === 'events' && <EventsAdmin toast={toast} />}
         {tab === 'blog' && <BlogAdmin toast={toast} defaultAuthor={member?.first_name || ''} />}
         {tab === 'activities' && <ActivitiesAdmin toast={toast} />}
-        {tab === 'stats' && <StatsAdmin />}
+        {tab === 'members' && isAdminLevel(member) && <MembersAdmin toast={toast} />}
+        {tab === 'stats' && isAdminLevel(member) && <StatsAdmin />}
       </div>
       {toastMsg && <div className={`toast ${toastMsg.kind}`}>{toastMsg.msg}</div>}
     </div>

@@ -66,7 +66,7 @@ export default function Activities({ onSignupClick }) {
 
   useEffect(() => {
     async function load() {
-      const { data } = await supabase.from('activities').select('*').order('category')
+      const { data } = await supabase.from('activities').select('*').eq('published', true).order('category')
       const list = data?.length ? data : ACTIVITIES
       setActivities(list)
       const wanted = searchParams.get('activity')
