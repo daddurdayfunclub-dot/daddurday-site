@@ -1,0 +1,69 @@
+import { useState } from 'react'
+import { Link, useNavigate, useLocation } from 'react-router-dom'
+import { useAuth } from '../lib/AuthContext'
+
+export default function Nav({ onSignupClick, onLoginClick }) {
+  const [menuOpen, setMenuOpen] = useState(false)
+  const { user, member, signOut } = useAuth()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const isActive = (path) => location.pathname === path ? 'active' : ''
+
+  async function handleSignOut() {
+    await signOut()
+    navigate('/')
+    setMenuOpen(false)
+  }
+
+  return (
+    <>
+      <nav className="nav">
+        <Link to="/" className="nav-logo">
+          <div className="nav-logo-icon">🏕️</div>
+          <div className="nav-logo-text"><span>Daddurday</span> Fun Club</div>
+        </Link>
+        <div className="nav-links">
+          <Link to="/events" className={isActive('/events')}>Events</Link>
+          <Link to="/activities" className={isActive('/activities')}>Activities</Link>
+          <Link to="/blog" className={isActive('/blog')}>Blog</Link>
+          <Link to="/about" className={isActive('/about')}>About</Link>
+        </div>
+        <div className="nav-right">
+          {user ? (
+            <>
+              <Link to="/dashboard" className="btn btn-secondary btn-sm" style={{color:'rgba(255,255,255,0.8)', borderColor:'rgba(255,255,255,0.2)'}}>
+                👋 {member?.first_name || 'Dashboard'}
+              </Link>
+              <button onClick={handleSignOut} className="btn btn-primary btn-sm">Sign out</button>
+            </>
+          ) : (
+            <>
+              <button onClick={onLoginClick} className="btn btn-sm" style={{color:'rgba(255,255,255,0.7)', background:'transparent', border:'none'}}>Log in</button>
+              <button onClick={onSignupClick} className="btn btn-primary btn-sm">Join Free</button>
+            </>
+          )}
+          <button className={`hamburger${menuOpen ? ' open' : ''}`} onClick={() => setMenuOpen(!menuOpen)}>
+            <span/><span/><span/>
+          </button>
+        </div>
+      </nav>
+      <div className={`mobile-menu${menuOpen ? ' open' : ''}`}>
+        <Link to="/events" onClick={() => setMenuOpen(false)}>Events</Link>
+        <Link to="/activities" onClick={() => setMenuOpen(false)}>Activities</Link>
+        <Link to="/blog" onClick={() => setMenuOpen(false)}>Blog</Link>
+        <Link to="/about" onClick={() => setMenuOpen(false)}>About Us</Link>
+        {user ? (
+          <>
+            <Link to="/dashboard" onClick={() => setMenuOpen(false)}>My Dashboard</Link>
+            <a onClick={handleSignOut} style={{cursor:'pointer', color:'var(--amber)'}}>Sign Out</a>
+          </>
+        ) : (
+          <>
+            <a onClick={() => { onLoginClick(); setMenuOpen(false); }} style={{cursor:'pointer'}}>Log In</a>
+            <a onClick={() => { onSignupClick(); setMenuOpen(false); }} style={{cursor:'pointer', color:'var(--amber)', fontWeight:600}}>Join Free →</a>
+          </>
+        )}
+      </div>
+    </>
+  )
+}
