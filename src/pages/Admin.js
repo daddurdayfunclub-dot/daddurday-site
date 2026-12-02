@@ -597,60 +597,149 @@ function MembersAdmin({ toast }) {
 function StatsAdmin() {
   const [days, setDays] = useState(7)
   const [data, setData] = useState(null)
+  const [view, setView] = useState('visitors') // which detail list is open
+  const [filter, setFilter] = useState(null)   // { kind: 'page'|'source', value }
 
   useEffect(() => {
     async function load() {
       setData(null)
       const since = new Date(Date.now() - days * 864e5).toISOString()
-      const [{ data: ev }, { count: membersTotal }, { count: membersNew }, { data: upcoming }] = await Promise.all([
-        supabase.from('site_events').select('event, path, referrer, session_id, created_at').gte('created_at', since).order('created_at', { ascending: false }).limit(10000),
+      const [{ data: ev }, { data: newMembers }, { count: membersTotal }, { data: rsvpRows }] = await Promise.all([
+        supabase.from('site_events').select('event, path, referrer, session_id, created_at, meta, member_id, members(first_name)')
+          .gte('created_at', since).order('created_at', { ascending: true }).limit(20000),
+        supabase.from('members').select('id, first_name, email, city, how_heard, created_at, kids(id)').gte('created_at', since).order('created_at', { ascending: false }),
         supabase.from('members').select('id', { count: 'exact', head: true }),
-        supabase.from('members').select('id', { count: 'exact', head: true }).gte('created_at', since),
-        supabase.from('rsvps').select('id, events!inner(event_date)').gte('events.event_date', new Date().toISOString())
+        supabase.from('rsvps').select('id, created_at, kid_count, members(first_name, email), events(title, event_date)').gte('created_at', since).order('created_at', { ascending: false })
       ])
       const rows = ev || []
-      const count = name => rows.filter(r => r.event === name).length
-      const tally = (list, key) => Object.entries(list.reduce((m, r) => { const k = r[key]; if (k) m[k] = (m[k] || 0) + 1; return m }, {}))
-        .sort((a, b) => b[1] - a[1]).slice(0, 8)
-      const views = rows.filter(r => r.event === 'page_view')
+      const host = ref => { try { return new URL(ref).hostname.replace(/^www\./, '') } catch { return null } }
+      const sourceOf = r => r.meta?.utm_source || host(r.referrer) || 'Direct or text message'
+
+      // One entry per browser session
+      const sessions = {}
+      for (const r of rows) {
+        const id = r.session_id || `anon-${r.created_at}`
+        const s = sessions[id] || (sessions[id] = { id, start: r.created_at, end: r.created_at, pages: [], events: [], source: null, who: null })
+        s.end = r.created_at
+        if (r.event === 'page_view') { s.pages.push(r.path); if (!s.source) s.source = sourceOf(r) }
+        else s.events.push(r.event)
+        if (r.members?.first_name) s.who = r.members.first_name
+      }
+      const sessionList = Object.values(sessions).filter(s => s.pages.length).sort((a, b) => b.start.localeCompare(a.start))
+      sessionList.forEach(s => { if (!s.source) s.source = 'Direct or text message' })
+
+      // Daily trend
+      const dayKey = iso => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+      const daily = []
+      for (let i = days - 1; i >= 0; i--) {
+        const d = new Date(Date.now() - i * 864e5)
+        daily.push({ key: dayKey(d.toISOString()), label: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }), visitors: 0, signups: 0 })
+      }
+      const byKey = Object.fromEntries(daily.map(d => [d.key, d]))
+      sessionList.forEach(s => { const d = byKey[dayKey(s.start)]; if (d) d.visitors += 1 })
+      ;(newMembers || []).forEach(m => { const d = byKey[dayKey(m.created_at)]; if (d) d.signups += 1 })
+
+      const tally = list => Object.entries(list.reduce((m, k) => { m[k] = (m[k] || 0) + 1; return m }, {})).sort((a, b) => b[1] - a[1]).slice(0, 10)
+      const opened = sessionList.filter(s => s.events.includes('signup_open'))
       setData({
-        visitors: new Set(views.map(r => r.session_id)).size,
-        views: views.length,
-        signupOpen: count('signup_open'),
-        signupSubmit: count('signup_submit'),
-        logins: count('login'),
-        rsvps: count('rsvp'),
+        sessions: sessionList,
+        views: rows.filter(r => r.event === 'page_view').length,
+        opened,
+        submitted: rows.filter(r => r.event === 'signup_submit'),
+        abandoned: opened.filter(s => !s.events.includes('signup_submit')),
+        logins: rows.filter(r => r.event === 'login').reverse(),
+        newMembers: newMembers || [],
         membersTotal: membersTotal || 0,
-        membersNew: membersNew || 0,
-        upcomingRsvps: (upcoming || []).length,
-        pages: tally(views, 'path'),
-        referrers: tally(views.map(r => ({ host: (() => { try { return new URL(r.referrer).hostname.replace(/^www\./, '') } catch { return null } })() })), 'host')
+        rsvps: rsvpRows || [],
+        daily,
+        pages: tally(sessionList.flatMap(s => [...new Set(s.pages)])),
+        sources: tally(sessionList.map(s => s.source))
       })
     }
     load()
   }, [days])
 
-  const Stat = ({ label, value, sub }) => (
-    <div style={{ background: '#fff', border: '1px solid var(--border)', borderRadius: 12, padding: 16, textAlign: 'center' }}>
+  const when = iso => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+  const pick = v => { setView(v); setFilter(null) }
+
+  const Tile = ({ id, label, value, sub }) => (
+    <button onClick={() => pick(id)} aria-pressed={view === id}
+      style={{ background: '#fff', border: '1.5px solid', borderColor: view === id ? 'var(--navy)' : 'var(--border)', borderRadius: 12, padding: 16, textAlign: 'center', cursor: 'pointer', fontFamily: 'inherit' }}>
       <div className="bebas" style={{ fontSize: 32, color: 'var(--navy)', lineHeight: 1 }}>{value}</div>
       <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>{label}</div>
       {sub && <div style={{ fontSize: 11, color: 'var(--amber-dark)', marginTop: 2 }}>{sub}</div>}
-    </div>
+    </button>
   )
-  const List = ({ title, items, empty }) => (
+  const Rank = ({ title, items, kind, empty }) => (
     <div style={{ ...card, padding: 18 }}>
       <div style={{ fontWeight: 600, color: 'var(--navy)', marginBottom: 10 }}>{title}</div>
       {items.length === 0 ? <div style={{ fontSize: 13, color: 'var(--muted)' }}>{empty}</div> : items.map(([k, v]) => (
-        <div key={k} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
-          <span style={{ color: '#444', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginRight: 12 }}>{k}</span><span style={{ fontWeight: 600 }}>{v}</span>
-        </div>
+        <button key={k} onClick={() => { setView('visitors'); setFilter({ kind, value: k }) }}
+          style={{ display: 'flex', width: '100%', justifyContent: 'space-between', gap: 12, fontSize: 13, padding: '8px 0', border: 'none', borderBottom: '1px solid var(--border)', background: filter?.value === k ? 'var(--amber-light)' : 'transparent', cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left' }}>
+          <span style={{ color: '#444', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{k}</span><span style={{ fontWeight: 600 }}>{v}</span>
+        </button>
       ))}
     </div>
   )
+  const Line = ({ main, sub, right }) => (
+    <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', padding: '12px 0', borderBottom: '1px solid var(--border)' }}>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--navy)' }}>{main}</div>
+        {sub && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2, overflowWrap: 'anywhere' }}>{sub}</div>}
+      </div>
+      {right && <div style={{ fontSize: 12, color: 'var(--muted)', whiteSpace: 'nowrap' }}>{right}</div>}
+    </div>
+  )
 
+  function Detail() {
+    if (view === 'visitors' || view === 'abandoned' || view === 'opened') {
+      let list = view === 'abandoned' ? data.abandoned : view === 'opened' ? data.opened : data.sessions
+      if (filter?.kind === 'page') list = list.filter(s => s.pages.includes(filter.value))
+      if (filter?.kind === 'source') list = list.filter(s => s.source === filter.value)
+      const title = view === 'abandoned' ? 'Started signup but did not finish' : view === 'opened' ? 'Opened the signup form' : 'Visits'
+      return (
+        <>
+          <DetailHead title={title} count={list.length} />
+          {filter && <div style={{ fontSize: 13, marginBottom: 8 }}>Showing visits {filter.kind === 'page' ? 'that viewed' : 'from'} <strong>{filter.value}</strong> · <button className="link-btn" onClick={() => setFilter(null)}>clear</button></div>}
+          {list.length === 0 ? <Empty /> : list.slice(0, 200).map(s => (
+            <Line key={s.id} main={`${s.who ? s.who : 'Visitor'} · ${s.pages.length} page${s.pages.length === 1 ? '' : 's'}`}
+              sub={`From ${s.source} · ${s.pages.join(' → ')}${s.events.length ? ` · did: ${[...new Set(s.events)].join(', ').replace(/_/g, ' ')}` : ''}`}
+              right={when(s.start)} />
+          ))}
+        </>
+      )
+    }
+    if (view === 'members') return (
+      <>
+        <DetailHead title="New members" count={data.newMembers.length} />
+        {data.newMembers.length === 0 ? <Empty /> : data.newMembers.map(m => (
+          <Line key={m.id} main={`${m.first_name} · ${m.city}`} sub={`${m.email} · ${m.kids?.length || 0} kid${(m.kids?.length || 0) === 1 ? '' : 's'}${m.how_heard ? ` · heard via ${m.how_heard}` : ''}`} right={when(m.created_at)} />
+        ))}
+      </>
+    )
+    if (view === 'rsvps') return (
+      <>
+        <DetailHead title="RSVPs" count={data.rsvps.length} />
+        {data.rsvps.length === 0 ? <Empty /> : data.rsvps.map(r => (
+          <Line key={r.id} main={`${r.members?.first_name || 'Member'} → ${r.events?.title || 'Event'}`} sub={`${r.kid_count} kid${r.kid_count === 1 ? '' : 's'} · event on ${r.events ? fmtDate(r.events.event_date, false) : ''}`} right={when(r.created_at)} />
+        ))}
+      </>
+    )
+    if (view === 'logins') return (
+      <>
+        <DetailHead title="Logins" count={data.logins.length} />
+        {data.logins.length === 0 ? <Empty /> : data.logins.map((l, i) => <Line key={i} main={l.members?.first_name || 'Member'} right={when(l.created_at)} />)}
+      </>
+    )
+    return null
+  }
+  const DetailHead = ({ title, count }) => <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 6 }}><div style={{ fontWeight: 700, color: 'var(--navy)', fontSize: 16 }}>{title}</div><div style={{ fontSize: 13, color: 'var(--muted)' }}>{count} in the last {days} days{count > 200 ? ' (showing 200)' : ''}</div></div>
+  const Empty = () => <div style={{ fontSize: 13, color: 'var(--muted)', padding: '12px 0' }}>Nothing yet for this period.</div>
+
+  const maxDay = data ? Math.max(1, ...data.daily.map(d => d.visitors)) : 1
   return (
     <div>
-      <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
         {[[7, 'Last 7 days'], [30, 'Last 30 days'], [90, 'Last 90 days']].map(([d, l]) => (
           <button key={d} className="btn btn-sm" onClick={() => setDays(d)}
             style={{ background: days === d ? 'var(--navy)' : '#fff', color: days === d ? 'var(--amber)' : 'var(--muted)', border: '1.5px solid', borderColor: days === d ? 'var(--navy)' : 'var(--border)' }}>{l}</button>
@@ -659,18 +748,39 @@ function StatsAdmin() {
       {!data ? <div className="loading-center"><div className="spinner" style={{ borderTopColor: 'var(--navy)' }} /></div> : (
         <>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: 10, marginBottom: 16 }}>
-            <Stat label="Visitors" value={data.visitors} sub={`${data.views} page views`} />
-            <Stat label="Opened signup" value={data.signupOpen} />
-            <Stat label="Submitted signup" value={data.signupSubmit} sub={data.signupOpen ? `${Math.round(100 * data.signupSubmit / data.signupOpen)}% of opens` : null} />
-            <Stat label="New members" value={data.membersNew} sub={`${data.membersTotal} total`} />
-            <Stat label="RSVPs made" value={data.rsvps} sub={`${data.upcomingRsvps} for upcoming events`} />
-            <Stat label="Logins" value={data.logins} />
+            <Tile id="visitors" label="Visitors" value={data.sessions.length} sub={`${data.views} page views`} />
+            <Tile id="opened" label="Opened signup" value={data.opened.length} />
+            <Tile id="abandoned" label="Didn't finish signup" value={data.abandoned.length} sub={data.opened.length ? `${Math.round(100 * data.abandoned.length / data.opened.length)}% of opens` : null} />
+            <Tile id="members" label="New members" value={data.newMembers.length} sub={`${data.membersTotal} total`} />
+            <Tile id="rsvps" label="RSVPs made" value={data.rsvps.length} />
+            <Tile id="logins" label="Logins" value={data.logins.length} />
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(260px,1fr))', gap: 12 }}>
-            <List title="Top pages" items={data.pages} empty="No visits yet." />
-            <List title="Where visitors came from" items={data.referrers} empty="No outside referrals yet. Direct visits and texts don't show a source." />
+
+          <div style={{ ...card, padding: 18, marginBottom: 16 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
+              <div style={{ fontWeight: 600, color: 'var(--navy)' }}>Visitors per day</div>
+              <div style={{ fontSize: 12, color: 'var(--muted)' }}>Amber dot = a new member joined that day</div>
+            </div>
+            <div role="img" aria-label="Visitors per day" style={{ display: 'flex', alignItems: 'flex-end', gap: days > 30 ? 1 : 4, height: 140, borderBottom: '1px solid var(--border)' }}>
+              {data.daily.map(d => (
+                <div key={d.key} title={`${d.label}: ${d.visitors} visitor${d.visitors === 1 ? '' : 's'}${d.signups ? `, ${d.signups} new member${d.signups === 1 ? '' : 's'}` : ''}`}
+                  style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', height: '100%' }}>
+                  {d.signups > 0 && <div style={{ width: 8, height: 8, borderRadius: 4, background: 'var(--amber)', marginBottom: 3 }} />}
+                  <div style={{ width: '100%', maxWidth: 28, height: `${(d.visitors / maxDay) * 100}%`, minHeight: d.visitors ? 2 : 0, background: 'var(--navy)', borderRadius: '2px 2px 0 0' }} />
+                </div>
+              ))}
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--muted)', marginTop: 6 }}>
+              <span>{data.daily[0].label}</span><span>Peak: {maxDay} visitor{maxDay === 1 ? '' : 's'}</span><span>{data.daily[data.daily.length - 1].label}</span>
+            </div>
           </div>
-          <p style={{ fontSize: 12, color: 'var(--muted)', marginTop: 12 }}>Tracking started Dec 2, 2026. A visitor is one browser session.</p>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(280px,1fr))', gap: 12, alignItems: 'start' }}>
+            <div style={{ ...card, padding: 18, gridColumn: '1 / -1' }}><Detail /></div>
+            <Rank title="Top pages (click to see those visits)" items={data.pages} kind="page" empty="No visits yet." />
+            <Rank title="Where visitors came from" items={data.sources} kind="source" empty="No visits yet." />
+          </div>
+          <p style={{ fontSize: 12, color: 'var(--muted)', marginTop: 12 }}>Tracking started Dec 2, 2026. A visit is one browser session. Links opened from texts usually show as "Direct or text message"; add ?utm_source=instagram to links you post to see the source.</p>
         </>
       )}
     </div>
