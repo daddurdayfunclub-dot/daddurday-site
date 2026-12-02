@@ -17,7 +17,12 @@ export default function Footer({ onSignupClick }) {
       <button onClick={onSignupClick} className="btn btn-primary btn-sm" style={{marginBottom:24}}>
         Join the Club — Free
       </button>
-      <div style={{color:'rgba(255,255,255,0.18)', fontSize:11}}>
+      <div style={{display:'flex', gap:'1.25rem', justifyContent:'center', flexWrap:'wrap', marginBottom:14}}>
+        {[['/code-of-conduct', 'Code of Conduct'], ['/privacy', 'Privacy'], ['/terms', 'Terms and Waiver']].map(([path, label]) => (
+          <Link key={path} to={path} style={{color:'rgba(255,255,255,0.45)', textDecoration:'none', fontSize:12}}>{label}</Link>
+        ))}
+      </div>
+      <div style={{color:'rgba(255,255,255,0.35)', fontSize:11}}>
         © 2026 Daddurday Fun Club. All rights reserved.
       </div>
     </footer>

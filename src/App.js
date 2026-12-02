@@ -11,18 +11,35 @@ import { BlogIndex, BlogPost } from './pages/Blog'
 import Activities from './pages/Activities'
 import About from './pages/About'
 import Dashboard from './pages/Dashboard'
+import { CodeOfConduct, Privacy, Terms } from './pages/Legal'
 import './styles/global.css'
 
 // Admin (and its editor) loads only when an admin opens it, keeping the site fast for everyone else
 const Admin = lazy(() => import('./pages/Admin'))
 
-// On every page change: jump to the top and record a page view.
+const TITLES = {
+  '/': 'Daddurday Fun Club | Saturdays are Daddurdays',
+  '/events': 'Upcoming Events | Daddurday Fun Club',
+  '/activities': 'Activity Guides | Daddurday Fun Club',
+  '/blog': 'The Dad Blog | Daddurday Fun Club',
+  '/about': 'About | Daddurday Fun Club',
+  '/dashboard': 'My Dashboard | Daddurday Fun Club',
+  '/admin': 'Admin | Daddurday Fun Club',
+  '/code-of-conduct': 'Code of Conduct | Daddurday Fun Club',
+  '/privacy': 'Privacy Policy | Daddurday Fun Club',
+  '/terms': 'Terms and Event Waiver | Daddurday Fun Club'
+}
+
+// On every page change: set the tab title, jump to the top (unless it's a
+// #section link), and record a page view.
 function RouteEffects() {
-  const { pathname } = useLocation()
+  const { pathname, hash } = useLocation()
   useEffect(() => {
-    window.scrollTo(0, 0)
+    if (TITLES[pathname]) document.title = TITLES[pathname]
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView()
+    else window.scrollTo(0, 0)
     track('page_view')
-  }, [pathname])
+  }, [pathname, hash])
   return null
 }
 
@@ -45,6 +62,9 @@ function AppContent() {
         <Route path="/activities" element={<Activities onSignupClick={openSignup} />} />
         <Route path="/about" element={<About onSignupClick={openSignup} />} />
         <Route path="/dashboard" element={<Dashboard />} />
+        <Route path="/code-of-conduct" element={<CodeOfConduct />} />
+        <Route path="/privacy" element={<Privacy />} />
+        <Route path="/terms" element={<Terms />} />
         <Route path="/admin" element={<Suspense fallback={<div className="loading-center"><div className="spinner" style={{borderTopColor:'var(--navy)'}}/></div>}><Admin /></Suspense>} />
         <Route path="*" element={<div style={{textAlign:'center', padding:'80px 20px'}}><div style={{fontSize:64, marginBottom:16}}>🏕️</div><div style={{fontSize:24, fontWeight:600, marginBottom:8}}>Page not found</div><a href="/" className="btn btn-primary" style={{display:'inline-flex', marginTop:16}}>Back to home</a></div>} />
       </Routes>

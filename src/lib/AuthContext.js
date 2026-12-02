@@ -65,7 +65,7 @@ export function AuthProvider({ children }) {
     return () => subscription.unsubscribe()
   }, [fetchMemberData])
 
-  async function signUp({ email, password, firstName, city, howHeard, favoriteActivity, kidsData }) {
+  async function signUp({ email, password, firstName, city, howHeard, favoriteActivity, kidsData, agreedTerms }) {
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
@@ -77,6 +77,7 @@ export function AuthProvider({ children }) {
           city,
           how_heard: howHeard || null,
           favorite_activity: favoriteActivity || null,
+          agreed_terms: !!agreedTerms,
           kids: (kidsData || [])
             .filter(k => k.birthYear)
             .map(k => ({ name: k.name || '', birth_month: k.birthMonth || '', birth_year: k.birthYear }))

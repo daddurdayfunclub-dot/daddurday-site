@@ -8,7 +8,7 @@ import { ageLabel } from '../lib/kids'
 function RSVPModal({ event, onClose, onSuccess }) {
   const { user, member, kids } = useAuth()
   // Default: all of your kids are coming; uncheck any who aren't
-  const [form, setForm] = useState({ adultCount: 1, kidCount: 1, selectedKids: kids.map(k => k.id) })
+  const [form, setForm] = useState({ adultCount: 1, kidCount: 1, selectedKids: kids.map(k => k.id), waiver: false, photoOk: false })
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
@@ -17,13 +17,16 @@ function RSVPModal({ event, onClose, onSuccess }) {
   }
 
   async function handleRSVP() {
+    if (!form.waiver) { setError('Please accept the event waiver to RSVP.'); return }
     setLoading(true); setError('')
     try {
       const { error } = await supabase.from('rsvps').insert({
         event_id: event.id, member_id: user.id,
         adult_count: parseInt(form.adultCount, 10) || 1,
         kid_count: kids.length > 0 ? form.selectedKids.length : (parseInt(form.kidCount, 10) || 0),
-        kid_ids: kids.length > 0 ? form.selectedKids : []
+        kid_ids: kids.length > 0 ? form.selectedKids : [],
+        waiver_accepted_at: new Date().toISOString(),
+        photo_ok: form.photoOk
       })
       if (error) throw error
       track('rsvp', { event_id: event.id })
@@ -74,6 +77,16 @@ function RSVPModal({ event, onClose, onSuccess }) {
             </select>
           </div>
         )}
+        <div style={{background:'var(--gray)', borderRadius:10, padding:'14px 16px', marginBottom:14, display:'flex', flexDirection:'column', gap:12}}>
+          <label style={{display:'flex', gap:10, alignItems:'flex-start', fontSize:13, lineHeight:1.5, color:'#333', cursor:'pointer'}}>
+            <input type="checkbox" checked={form.waiver} onChange={e => setForm(f => ({...f, waiver: e.target.checked}))} style={{marginTop:3, width:18, height:18, accentColor:'var(--amber)', flexShrink:0}} />
+            <span>I accept the <a href="/terms#waiver" target="_blank" rel="noreferrer">event waiver</a>. I'm the parent or guardian of the kids I'm bringing and will supervise them the whole time.</span>
+          </label>
+          <label style={{display:'flex', gap:10, alignItems:'flex-start', fontSize:13, lineHeight:1.5, color:'#333', cursor:'pointer'}}>
+            <input type="checkbox" checked={form.photoOk} onChange={e => setForm(f => ({...f, photoOk: e.target.checked}))} style={{marginTop:3, width:18, height:18, accentColor:'var(--amber)', flexShrink:0}} />
+            <span>Photos OK: group photos that include my kids may be shared by the club (never with names). Optional.</span>
+          </label>
+        </div>
         <button className="btn btn-primary btn-full btn-lg" onClick={handleRSVP} disabled={loading} style={{marginTop:8}}>
           {loading ? <span className="spinner"/> : "Confirm RSVP 🎉"}
         </button>

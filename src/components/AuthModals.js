@@ -11,7 +11,8 @@ export function SignupModal({ onClose, onSwitchToLogin }) {
   const [form, setForm] = useState({
     firstName: '', email: '', password: '', city: '',
     howHeard: '', favoriteActivity: '',
-    kids: [{ name: '', birthMonth: '', birthYear: '' }]
+    kids: [{ name: '', birthMonth: '', birthYear: '' }],
+    agreed: false
   })
 
   const update = (field, value) => setForm(f => ({ ...f, [field]: value }))
@@ -24,13 +25,15 @@ export function SignupModal({ onClose, onSwitchToLogin }) {
   async function handleSubmit() {
     if (!form.kids.some(k => k.birthYear)) { setError('Add at least one kid with a birth year.'); return }
     if (form.kids.some(k => (k.name || k.birthMonth) && !k.birthYear)) { setError('Each kid needs a birth year.'); return }
+    if (!form.agreed) { setError('Please agree to the Code of Conduct and Terms to join.'); return }
     setLoading(true); setError('')
     try {
       const result = await signUp({
         email: form.email, password: form.password,
         firstName: form.firstName, city: form.city,
         howHeard: form.howHeard, favoriteActivity: form.favoriteActivity,
-        kidsData: form.kids
+        kidsData: form.kids,
+        agreedTerms: form.agreed
       })
       track('signup_submit', { kids: form.kids.filter(k => k.birthYear).length, how_heard: form.howHeard || null })
       if (!result.session) {
@@ -122,6 +125,10 @@ export function SignupModal({ onClose, onSwitchToLogin }) {
                 <option>A friend</option><option>Instagram</option><option>Google search</option><option>At an event</option><option>Other</option>
               </select>
             </div>
+            <label style={{display:'flex', gap:10, alignItems:'flex-start', fontSize:13, lineHeight:1.5, color:'#444', marginBottom:16, cursor:'pointer'}}>
+              <input type="checkbox" checked={form.agreed} onChange={e => update('agreed', e.target.checked)} style={{marginTop:3, width:18, height:18, accentColor:'var(--amber)', flexShrink:0}} />
+              <span>I'm 18+ and agree to the <a href="/code-of-conduct" target="_blank" rel="noreferrer">Code of Conduct</a> and <a href="/terms" target="_blank" rel="noreferrer">Terms</a>, and I've read the <a href="/privacy" target="_blank" rel="noreferrer">Privacy Policy</a>.</span>
+            </label>
             <div style={{display:'flex', gap:10}}>
               <button className="btn btn-secondary btn-lg" style={{flex:1}} onClick={() => setStep(1)}>← Back</button>
               <button className="btn btn-primary btn-lg" style={{flex:2}} onClick={handleSubmit} disabled={loading}>
