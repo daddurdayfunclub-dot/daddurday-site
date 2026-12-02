@@ -1,53 +1,34 @@
 // netlify/functions/heartbeat.js
 //
-// Purpose: keep the Supabase free-tier project from auto-pausing due to
-// inactivity. Does one tiny, read-only query against a public table and
-// returns { ok: true }. Never inserts/updates/deletes anything.
+// Keeps the Supabase free-tier project from auto-pausing after a week of
+// inactivity. Netlify runs this automatically once a day (see `config` below).
+// It does one tiny read-only query against the public events table.
 //
-// Uses environment variables set in the Netlify dashboard (Site settings
-// > Environment variables) — NOT hardcoded, and NOT the service-role key.
-// Only the anon/publishable key is used here, same as the website itself
-// uses in the browser, so nothing more sensitive is exposed than already is.
+// The URL and publishable key are the same public values the website already
+// ships to every browser, so nothing secret is stored here. Environment
+// variables override them if they are ever set in Netlify.
 
 const { createClient } = require('@supabase/supabase-js')
 
+const SUPABASE_URL = process.env.SUPABASE_URL || 'https://zptrfhiigxubruldlzan.supabase.co'
+const SUPABASE_KEY = process.env.SUPABASE_ANON_KEY || 'sb_publishable_-wkAdNp-bJ10jNa8u_PHXw_oZAuugpO'
+
 exports.handler = async function () {
   try {
-    const supabaseUrl = process.env.SUPABASE_URL
-    const supabaseAnonKey = process.env.SUPABASE_ANON_KEY
-
-    if (!supabaseUrl || !supabaseAnonKey) {
-      return {
-        statusCode: 500,
-        body: JSON.stringify({ ok: false, error: 'Missing Supabase environment variables' })
-      }
-    }
-
-    const supabase = createClient(supabaseUrl, supabaseAnonKey)
-
-    // One small, harmless read — at most 1 row, from a public table.
-    // 'events' is readable by anyone (public select policy already in place).
-    const { error } = await supabase
-      .from('events')
-      .select('id')
-      .limit(1)
-
+    const supabase = createClient(SUPABASE_URL, SUPABASE_KEY)
+    const { error } = await supabase.from('events').select('id').limit(1)
     if (error) {
-      return {
-        statusCode: 500,
-        body: JSON.stringify({ ok: false, error: error.message })
-      }
+      console.error('Heartbeat failed:', error.message)
+      return { statusCode: 500, body: JSON.stringify({ ok: false, error: error.message }) }
     }
-
+    console.log('Heartbeat ok', new Date().toISOString())
     return {
       statusCode: 200,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ok: true })
+      body: JSON.stringify({ ok: true, at: new Date().toISOString() })
     }
   } catch (e) {
-    return {
-      statusCode: 500,
-      body: JSON.stringify({ ok: false, error: e.message })
-    }
+    console.error('Heartbeat crashed:', e.message)
+    return { statusCode: 500, body: JSON.stringify({ ok: false, error: e.message }) }
   }
 }

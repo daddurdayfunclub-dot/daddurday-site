@@ -8,10 +8,9 @@
   CI = "false"
   NODE_VERSION = "20"
 
-[[redirects]]
-  from = "/api/heartbeat"
-  to = "/.netlify/functions/heartbeat"
-  status = 200
+# Run the Supabase keep-alive once a day (UTC) so the free database never pauses.
+[functions."heartbeat"]
+  schedule = "@daily"
 
 [[redirects]]
   from = "/*"
