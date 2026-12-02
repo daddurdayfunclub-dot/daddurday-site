@@ -29,7 +29,7 @@ function RSVPModal({ event, onClose, onSuccess }) {
       track('rsvp', { event_id: event.id })
       onSuccess()
     } catch (e) {
-      setError(e.message.includes('unique') ? "You're already signed up for this event!" : e.message)
+      setError(e.message.includes('unique') || e.message.includes('duplicate') ? "You're already signed up for this event!" : e.message)
     } finally { setLoading(false) }
   }
 
@@ -37,7 +37,7 @@ function RSVPModal({ event, onClose, onSuccess }) {
   return (
     <div className="modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
       <div className="modal">
-        <button className="modal-close" onClick={onClose}>✕</button>
+        <button className="modal-close" onClick={onClose} aria-label="Close">✕</button>
         <div style={{background:'var(--navy)', borderRadius:12, padding:'16px 20px', marginBottom:24, display:'flex', gap:14, alignItems:'center'}}>
           <div style={{fontSize:32}}>{event.image_emoji}</div>
           <div>
@@ -87,6 +87,7 @@ export default function Events({ onSignupClick }) {
   const { user } = useAuth()
   const [events, setEvents] = useState([])
   const [rsvps, setRsvps] = useState([])
+  const [counts, setCounts] = useState({})
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState('All')
   const [rsvpEvent, setRsvpEvent] = useState(null)
@@ -99,6 +100,8 @@ export default function Events({ onSignupClick }) {
   async function loadEvents() {
     const { data } = await supabase.from('events').select('*').eq('is_active', true).order('event_date')
     setEvents(data?.length ? data : EVENTS.map((e, i) => ({...e, id: `seed-${i}`})))
+    const { data: c } = await supabase.rpc('event_rsvp_counts')
+    setCounts(Object.fromEntries((c || []).map(r => [r.event_id, r])))
     setLoading(false)
   }
   async function loadRsvps() {
@@ -133,6 +136,9 @@ export default function Events({ onSignupClick }) {
               {filtered.map(event => {
                 const date = new Date(event.event_date)
                 const hasRsvp = rsvps.includes(event.id)
+                const c = counts[event.id] || { families: 0, kids: 0 }
+                const spotsLeft = event.max_spots ? Math.max(event.max_spots - Number(c.families), 0) : null
+                const isFull = spotsLeft === 0
                 return (
                   <div key={event.id} style={{border:'1px solid var(--border)', borderRadius:14, padding:'18px 20px', background:'#fff', display:'flex', gap:16, alignItems:'flex-start', flexWrap:'wrap'}}>
                     <div style={{minWidth:56, textAlign:'center', background:'var(--navy)', borderRadius:10, padding:'10px 8px', flexShrink:0}}>
@@ -147,12 +153,14 @@ export default function Events({ onSignupClick }) {
                       <div style={{fontSize:13, color:'var(--muted)', marginBottom:6}}>📍 {event.location} · {date.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})} · Ages {event.age_min}+</div>
                       <div style={{fontSize:13, color:'#444', lineHeight:1.5, marginBottom:10}}>{event.description}</div>
                       <div style={{display:'flex', gap:8, alignItems:'center', flexWrap:'wrap'}}>
-                        {event.max_spots && <span className="badge badge-green">{event.max_spots} spots</span>}
+                        {Number(c.families) > 0 && <span className="badge badge-blue">{c.families} famil{Number(c.families) === 1 ? 'y' : 'ies'} going{Number(c.kids) > 0 ? ` · ${c.kids} kid${Number(c.kids) === 1 ? '' : 's'}` : ''}</span>}
+                        {spotsLeft !== null && <span className={`badge ${isFull ? 'badge-red' : spotsLeft <= 3 ? 'badge-amber' : 'badge-green'}`}>{isFull ? 'Full' : `${spotsLeft} spot${spotsLeft === 1 ? '' : 's'} left`}</span>}
                         <span className="badge badge-amber">{event.category}</span>
                       </div>
                     </div>
                     <div style={{flexShrink:0, alignSelf:'center'}}>
                       {hasRsvp ? <button className="btn btn-secondary btn-sm" disabled style={{opacity:0.6}}>Reserved ✓</button>
+                      : isFull ? <button className="btn btn-secondary btn-sm" disabled style={{opacity:0.6}}>Full</button>
                       : user ? <button className="btn btn-primary btn-sm" onClick={() => setRsvpEvent(event)}>RSVP</button>
                       : <button className="btn btn-primary btn-sm" onClick={onSignupClick}>Join to RSVP</button>}
                     </div>
@@ -163,7 +171,7 @@ export default function Events({ onSignupClick }) {
           )}
         </div>
       </section>
-      {rsvpEvent && <RSVPModal event={rsvpEvent} onClose={() => setRsvpEvent(null)} onSuccess={() => { setRsvpEvent(null); loadRsvps(); showToast("You're in! 🎉 See you there!") }} />}
+      {rsvpEvent && <RSVPModal event={rsvpEvent} onClose={() => setRsvpEvent(null)} onSuccess={() => { setRsvpEvent(null); loadRsvps(); loadEvents(); showToast("You're in! 🎉 See you there!") }} />}
       {toast && <div className="toast success">{toast}</div>}
     </div>
   )

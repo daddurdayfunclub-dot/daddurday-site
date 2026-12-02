@@ -3,6 +3,8 @@ import { Link, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { BLOG_POSTS } from '../data/seedData'
 
+const escapeHtml = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+
 export function BlogIndex() {
   const [posts, setPosts] = useState([])
   const [loading, setLoading] = useState(true)
@@ -109,7 +111,7 @@ export function BlogPost() {
               const items = para.split('\n').filter(l => l.startsWith('- '))
               return <ul key={i} style={{margin:'12px 0 16px', paddingLeft:20}}>{items.map((item, j) => <li key={j} style={{marginBottom:6, color:'#444'}}>{item.replace('- ', '')}</li>)}</ul>
             }
-            return <p key={i} style={{marginBottom:18, color:'#444'}} dangerouslySetInnerHTML={{__html: para.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')}}/>
+            return <p key={i} style={{marginBottom:18, color:'#444'}} dangerouslySetInnerHTML={{__html: escapeHtml(para).replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')}}/>
           })}
         </div>
         <div style={{background:'var(--gray)', borderRadius:14, padding:24, marginTop:40, display:'flex', gap:16, alignItems:'flex-start'}}>

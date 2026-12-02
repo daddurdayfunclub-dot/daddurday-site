@@ -19,7 +19,7 @@ function ActivityDetail({ activity, onClose, onSave, isSaved }) {
   return (
     <div className="modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
       <div className="modal" style={{maxWidth:620}}>
-        <button className="modal-close" onClick={onClose}>✕</button>
+        <button className="modal-close" onClick={onClose} aria-label="Close">✕</button>
         <div style={{background: CAT_META[activity.category]?.color || '#FFF3DC', borderRadius:12, padding:20, marginBottom:24, textAlign:'center'}}>
           <div style={{fontSize:48, marginBottom:8}}>{CAT_META[activity.category]?.icon || '🏕️'}</div>
           <div style={{fontSize:11, fontWeight:600, color:'var(--amber-dark)', letterSpacing:1, marginBottom:6}}>{activity.category?.toUpperCase()}</div>

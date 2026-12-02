@@ -45,7 +45,7 @@ export default function Nav({ onSignupClick, onLoginClick }) {
               <button onClick={onSignupClick} className="btn btn-primary btn-sm">Join Free</button>
             </>
           )}
-          <button className={`hamburger${menuOpen ? ' open' : ''}`} onClick={() => setMenuOpen(!menuOpen)}>
+          <button className={`hamburger${menuOpen ? ' open' : ''}`} onClick={() => setMenuOpen(!menuOpen)} aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen}>
             <span/><span/><span/>
           </button>
         </div>
@@ -59,12 +59,12 @@ export default function Nav({ onSignupClick, onLoginClick }) {
           <>
             <Link to="/dashboard" onClick={() => setMenuOpen(false)}>My Dashboard</Link>
             {member?.is_admin && <Link to="/admin" onClick={() => setMenuOpen(false)} style={{color:'var(--amber)'}}>Admin</Link>}
-            <a onClick={handleSignOut} style={{cursor:'pointer', color:'var(--amber)'}}>Sign Out</a>
+            <button onClick={handleSignOut} style={{color:'var(--amber)'}}>Sign Out</button>
           </>
         ) : (
           <>
-            <a onClick={() => { onLoginClick(); setMenuOpen(false); }} style={{cursor:'pointer'}}>Log In</a>
-            <a onClick={() => { onSignupClick(); setMenuOpen(false); }} style={{cursor:'pointer', color:'var(--amber)', fontWeight:600}}>Join Free →</a>
+            <button onClick={() => { onLoginClick(); setMenuOpen(false); }}>Log In</button>
+            <button onClick={() => { onSignupClick(); setMenuOpen(false); }} style={{color:'var(--amber)', fontWeight:600}}>Join Free →</button>
           </>
         )}
       </div>

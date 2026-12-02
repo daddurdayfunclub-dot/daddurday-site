@@ -48,7 +48,7 @@ export function SignupModal({ onClose, onSwitchToLogin }) {
   return (
     <div className="modal-overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal">
-        <button className="modal-close" onClick={onClose}>✕</button>
+        <button className="modal-close" onClick={onClose} aria-label="Close">✕</button>
         {step === 1 && (
           <>
             <div className="modal-title">Join the Club 🏕️</div>
@@ -79,7 +79,7 @@ export function SignupModal({ onClose, onSwitchToLogin }) {
             </button>
             {error && <p className="form-error" style={{marginTop:8}}>{error}</p>}
             <p style={{textAlign:'center', marginTop:16, fontSize:13, color:'var(--muted)'}}>
-              Already a member? <a onClick={onSwitchToLogin} style={{color:'var(--amber)', cursor:'pointer', fontWeight:600}}>Log in</a>
+              Already a member? <button type="button" className="link-btn" onClick={onSwitchToLogin}>Log in</button>
             </p>
           </>
         )}
@@ -220,7 +220,7 @@ export function LoginModal({ onClose, onSwitchToSignup }) {
   return (
     <div className="modal-overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal">
-        <button className="modal-close" onClick={onClose}>✕</button>
+        <button className="modal-close" onClick={onClose} aria-label="Close">✕</button>
         <div className="modal-title">Welcome back 👋</div>
         <div className="modal-sub">Log in to your Daddurday account</div>
         <div className="form-group">
@@ -240,7 +240,7 @@ export function LoginModal({ onClose, onSwitchToSignup }) {
           <button type="button" onClick={() => { setMode('forgot'); setError('') }} style={{background:'none', border:'none', color:'var(--muted)', cursor:'pointer', textDecoration:'underline', fontFamily:'inherit', fontSize:13}}>Forgot your password?</button>
         </p>
         <p style={{textAlign:'center', marginTop:8, fontSize:13, color:'var(--muted)'}}>
-          Not a member yet? <a onClick={onSwitchToSignup} style={{color:'var(--amber)', cursor:'pointer', fontWeight:600}}>Join free</a>
+          Not a member yet? <button type="button" className="link-btn" onClick={onSwitchToSignup}>Join free</button>
         </p>
       </div>
     </div>
