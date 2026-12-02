@@ -5,6 +5,7 @@ import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, Plus, Check } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
+import { track } from '../lib/track'
 import { loadTribe, isLive, showStats } from '../lib/tribes'
 import { loadEvents } from '../lib/events'
 import EventRow from '../components/EventRow'
@@ -33,7 +34,7 @@ function Waitlist({ tribe }) {
     e.preventDefault(); setError('')
     const { error } = await supabase.from('tribe_interest').insert({ tribe_id: tribe.id, email: email.trim(), wants_to_lead: lead, member_id: user?.id || null })
     if (error) setError(error.message.includes('email') ? 'Check the email address.' : 'Something went wrong. Try again.')
-    else setDone(true)
+    else { setDone(true); track('waitlist_join', { tribe: tribe.slug }) }
   }
   if (done) return <p style={{ fontSize: 17, fontWeight: 600, display: 'flex', gap: 8, alignItems: 'center' }}><Check size={22} strokeWidth={2.5} color="var(--success)" /> You're on the {tribe.name} list. We'll email you when it launches.</p>
   return (
@@ -75,12 +76,12 @@ export default function TribePage({ onSignupClick }) {
   const mine = member?.tribe_id === tribe.id
   async function join() {
     const { error } = await supabase.rpc('set_my_tribe', { tribe_slug: tribe.slug })
-    if (error) setMsg(error.message); else { setMsg(`Welcome to the ${tribe.name} tribe.`); refreshMemberData() }
+    if (error) setMsg(error.message); else { setMsg(`Welcome to the ${tribe.name} tribe.`); track('tribe_join', { tribe: tribe.slug }); refreshMemberData() }
   }
   async function requestMove(e) {
     e.preventDefault()
     const { error } = await supabase.rpc('request_tribe_move', { target: user.id, to_slug: tribe.slug, why: reason })
-    if (error) setMsg(error.message); else { setMsg('Request sent. An organizer will review it.'); setMoveOpen(false) }
+    if (error) setMsg(error.message); else { setMsg('Request sent. An organizer will review it.'); track('tribe_move_request', { tribe: tribe.slug }); setMoveOpen(false) }
   }
 
   const back = <Link to="/tribes" className="link-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 44, color: 'inherit' }}><ArrowLeft size={18} strokeWidth={2} /> All tribes</Link>
