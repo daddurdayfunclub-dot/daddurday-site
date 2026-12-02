@@ -3,16 +3,12 @@ import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
 import { ACTIVITIES } from '../data/seedData'
+import { CATEGORY_LIST, CATEGORY_INFO } from '../lib/categories'
 import { sanitizeHtml } from '../lib/richText'
 
-const CATEGORIES = ['All', 'Camping', 'Building', 'Scavenger Hunt', 'Cooking', 'Art']
-const CAT_META = {
-  'Camping': { icon: '🏕️', color: '#FFF3DC', desc: 'Campsites, gear lists, recipes, and everything you need for an epic overnight with your kids.' },
-  'Building': { icon: '🔨', color: '#E8F8F0', desc: 'Step-by-step build projects you can do in an afternoon with basic tools.' },
-  'Scavenger Hunt': { icon: '🗺️', color: '#E6F1FB', desc: 'Ready-to-run scavenger hunts around Dana Point, Orange County, and beyond.' },
-  'Cooking': { icon: '🍕', color: '#FFF3DC', desc: 'Recipes and cooking challenges that get kids involved in the kitchen.' },
-  'Art': { icon: '🎨', color: '#F0EFFE', desc: 'Creative projects that end up looking way better than expected.' },
-}
+const CATEGORIES = ['All', ...CATEGORY_LIST]
+const ICONS = { Build: '🔨', Play: '🎲', Swim: '🌊', Ride: '🚲', Cook: '🍕', Explore: '🗺️', Camp: '🏕️', Create: '🎨' }
+const CAT_META = Object.fromEntries(CATEGORY_LIST.map(c => [c, { icon: ICONS[c], color: '#FFF3DC', desc: CATEGORY_INFO[c] }]))
 
 function ActivityDetail({ activity, onClose, onSave, isSaved }) {
   const [openSection, setOpenSection] = useState(null)

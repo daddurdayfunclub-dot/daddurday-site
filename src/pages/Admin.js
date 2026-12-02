@@ -9,13 +9,14 @@ import { Link, Navigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
 import { ageOf } from '../lib/kids'
+import { CATEGORY_LIST } from '../lib/categories'
 import { ROLES, ROLE_INFO, roleOf, isOwner, isAdminLevel, isChief, isStaff } from '../lib/roles'
 import RichEditor from '../components/RichEditor'
 import CoverPhotoInput from '../components/CoverPhotoInput'
 import { looksLikeHtml, legacyTextToHtml, sectionsToHtml } from '../lib/richText'
 
-const EVENT_CATEGORIES = ['Outdoors', 'Build', 'Cooking', 'Camping']
-const ACTIVITY_CATEGORIES = ['Camping', 'Building', 'Scavenger Hunt', 'Cooking', 'Art']
+const EVENT_CATEGORIES = CATEGORY_LIST
+const ACTIVITY_CATEGORIES = CATEGORY_LIST
 const TABS = [
   { id: 'events', label: 'Events', staff: true },
   { id: 'blog', label: 'Blog', staff: true },
@@ -99,7 +100,7 @@ const card = { background: '#fff', border: '1px solid var(--border)', borderRadi
 // ---------- Events ----------
 
 const EMPTY_EVENT = {
-  title: '', category: 'Outdoors', event_date: '', location: '', address: '', description: '',
+  title: '', category: 'Explore', event_date: '', location: '', address: '', description: '',
   max_spots: '', age_min: 0, age_max: 18, image_emoji: '🏕️', is_active: true
 }
 
@@ -427,7 +428,7 @@ function BlogAdmin({ toast, defaultAuthor }) {
 
 // ---------- Activities ----------
 
-const EMPTY_ACTIVITY = { title: '', category: 'Camping', description: '', difficulty: 'Easy', age_min: 3, age_max: 16, duration: '', cost_estimate: '', cover_url: '', body: '', published: false }
+const EMPTY_ACTIVITY = { title: '', category: 'Explore', description: '', difficulty: 'Easy', age_min: 3, age_max: 16, duration: '', cost_estimate: '', cover_url: '', body: '', published: false }
 
 function ActivityEditor({ initial, onClose, onSaved }) {
   const { member: me } = useAuth()

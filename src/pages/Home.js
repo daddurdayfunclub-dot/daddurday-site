@@ -2,11 +2,11 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../lib/AuthContext'
 
 const CATEGORIES = [
-  { icon: '🏕️', name: 'Camping trips', tag: 'Outdoors', desc: 'Group overnight adventures in the wild with fellow dads and kids.', slug: 'Camping' },
-  { icon: '🔨', name: 'Build together', tag: 'Build', desc: 'Birdhouses, go-karts, rockets — build something real with your hands.', slug: 'Building' },
-  { icon: '🗺️', name: 'Scavenger hunts', tag: 'Explore', desc: 'Epic city-wide and park adventures with clues, challenges, and prizes.', slug: 'Scavenger Hunt' },
-  { icon: '🍕', name: 'Cooking battles', tag: 'Cook', desc: 'Dad-and-kid cook-off competitions. Warning: very messy, very fun.', slug: 'Cooking' },
-  { icon: '🎨', name: 'Art projects', tag: 'Create', desc: 'Concrete planters, murals, tie-dye — get your hands dirty.', slug: 'Art' },
+  { icon: '🏕️', name: 'Camping trips', tag: 'Outdoors', desc: 'Group overnight adventures in the wild with fellow dads and kids.', slug: 'Camp' },
+  { icon: '🔨', name: 'Build together', tag: 'Build', desc: 'Birdhouses, go-karts, rockets — build something real with your hands.', slug: 'Build' },
+  { icon: '🗺️', name: 'Scavenger hunts', tag: 'Explore', desc: 'Epic city-wide and park adventures with clues, challenges, and prizes.', slug: 'Explore' },
+  { icon: '🍕', name: 'Cooking battles', tag: 'Cook', desc: 'Dad-and-kid cook-off competitions. Warning: very messy, very fun.', slug: 'Cook' },
+  { icon: '🎨', name: 'Art projects', tag: 'Create', desc: 'Concrete planters, murals, tie-dye — get your hands dirty.', slug: 'Create' },
 ]
 
 export default function Home({ onSignupClick }) {

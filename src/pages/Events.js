@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
 import { EVENTS } from '../data/seedData'
 import { track } from '../lib/track'
+import { CATEGORY_LIST } from '../lib/categories'
 import { ageLabel } from '../lib/kids'
 
 function RSVPModal({ event, onClose, onSuccess }) {
@@ -105,7 +106,7 @@ export default function Events({ onSignupClick }) {
   const [filter, setFilter] = useState('All')
   const [rsvpEvent, setRsvpEvent] = useState(null)
   const [toast, setToast] = useState('')
-  const CATEGORIES = ['All', 'Outdoors', 'Build', 'Cooking', 'Camping']
+  const CATEGORIES = ['All', ...CATEGORY_LIST]
 
   useEffect(() => { loadEvents() }, [])
   useEffect(() => { if (user) loadRsvps() }, [user])
