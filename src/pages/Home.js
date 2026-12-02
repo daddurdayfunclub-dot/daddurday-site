@@ -39,7 +39,7 @@ export default function Home({ onSignupClick }) {
       </section>
 
       <div style={{background:'var(--amber)', padding:'24px 1.5rem', display:'grid', gridTemplateColumns:'repeat(2,1fr)', gap:16}}>
-        {[['240+','Dads & kids'],['18','Monthly meetups'],['50+','Activity ideas'],['3','Cities & growing']].map(([num, label]) => (
+        {[['Every','Saturday'],['Free','To join'],['All ages','Kids welcome'],['Dana Point','& growing']].map(([num, label]) => (
           <div key={label} style={{textAlign:'center'}}>
             <div className="bebas" style={{fontSize:'clamp(28px,7vw,38px)', color:'var(--navy)'}}>{num}</div>
             <div style={{fontSize:11, color:'rgba(26,26,46,0.65)', marginTop:2, fontWeight:500}}>{label}</div>

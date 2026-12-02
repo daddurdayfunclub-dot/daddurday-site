@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useAuth } from '../lib/AuthContext'
 import { track } from '../lib/track'
+import { MONTHS, birthYearOptions } from '../lib/kids'
 
 export function SignupModal({ onClose, onSwitchToLogin }) {
   const { signUp } = useAuth()
@@ -10,19 +11,19 @@ export function SignupModal({ onClose, onSwitchToLogin }) {
   const [form, setForm] = useState({
     firstName: '', email: '', password: '', city: '',
     howHeard: '', favoriteActivity: '',
-    kids: [{ name: '', age: '' }]
+    kids: [{ name: '', birthMonth: '', birthYear: '' }]
   })
 
   const update = (field, value) => setForm(f => ({ ...f, [field]: value }))
   const updateKid = (i, field, value) => {
-    const kids = [...form.kids]
-    kids[i][field] = value
-    setForm(f => ({ ...f, kids }))
+    setForm(f => ({ ...f, kids: f.kids.map((k, idx) => idx === i ? { ...k, [field]: value } : k) }))
   }
-  const addKid = () => setForm(f => ({ ...f, kids: [...f.kids, { name: '', age: '' }] }))
+  const addKid = () => setForm(f => ({ ...f, kids: [...f.kids, { name: '', birthMonth: '', birthYear: '' }] }))
   const removeKid = (i) => setForm(f => ({ ...f, kids: f.kids.filter((_, idx) => idx !== i) }))
 
   async function handleSubmit() {
+    if (!form.kids.some(k => k.birthYear)) { setError('Add at least one kid with a birth year.'); return }
+    if (form.kids.some(k => (k.name || k.birthMonth) && !k.birthYear)) { setError('Each kid needs a birth year.'); return }
     setLoading(true); setError('')
     try {
       const result = await signUp({
@@ -31,7 +32,7 @@ export function SignupModal({ onClose, onSwitchToLogin }) {
         howHeard: form.howHeard, favoriteActivity: form.favoriteActivity,
         kidsData: form.kids
       })
-      track('signup_submit', { kids: form.kids.length, how_heard: form.howHeard || null })
+      track('signup_submit', { kids: form.kids.filter(k => k.birthYear).length, how_heard: form.howHeard || null })
       if (!result.session) {
         setStep(3)
       } else {
@@ -69,7 +70,11 @@ export function SignupModal({ onClose, onSwitchToLogin }) {
               <input className="form-input" placeholder="Dana Point" value={form.city} onChange={e => update('city', e.target.value)} />
             </div>
             <button className="btn btn-primary btn-full btn-lg"
-              onClick={() => { if (form.firstName && form.email && form.password && form.city) setStep(2); else setError('Please fill out all required fields.') }}>
+              onClick={() => {
+                if (!(form.firstName && form.email && form.password && form.city)) setError('Please fill out all required fields.')
+                else if (form.password.length < 8) setError('Password needs at least 8 characters.')
+                else { setError(''); setStep(2) }
+              }}>
               Continue →
             </button>
             {error && <p className="form-error" style={{marginTop:8}}>{error}</p>}
@@ -81,18 +86,28 @@ export function SignupModal({ onClose, onSwitchToLogin }) {
         {step === 2 && (
           <>
             <div className="modal-title">Your Kids 👧👦</div>
-            <div className="modal-sub">Tell us about the crew (age is required, name is optional)</div>
+            <div className="modal-sub">Tell us about the crew. We use birth month and year so ages stay right, and we never show kids' names publicly.</div>
             {form.kids.map((kid, i) => (
-              <div key={i} style={{display:'grid', gridTemplateColumns:'1fr 80px 32px', gap:8, marginBottom:10, alignItems:'end'}}>
+              <div key={i} style={{display:'grid', gridTemplateColumns:'minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr) 36px', gap:8, marginBottom:10, alignItems:'end'}}>
                 <div className="form-group" style={{marginBottom:0}}>
-                  {i === 0 && <label className="form-label">Kid's name (optional)</label>}
-                  <input className="form-input" placeholder="Name" value={kid.name} onChange={e => updateKid(i, 'name', e.target.value)} />
+                  {i === 0 && <label className="form-label">Name (optional)</label>}
+                  <input className="form-input" placeholder="First name" aria-label={`Kid ${i + 1} name`} value={kid.name} maxLength={40} onChange={e => updateKid(i, 'name', e.target.value)} />
                 </div>
                 <div className="form-group" style={{marginBottom:0}}>
-                  {i === 0 && <label className="form-label">Age *</label>}
-                  <input className="form-input" type="number" placeholder="Age" min="1" max="17" value={kid.age} onChange={e => updateKid(i, 'age', e.target.value)} />
+                  {i === 0 && <label className="form-label">Birth month</label>}
+                  <select className="form-select" aria-label={`Kid ${i + 1} birth month`} value={kid.birthMonth} onChange={e => updateKid(i, 'birthMonth', e.target.value)}>
+                    <option value="">Month</option>
+                    {MONTHS.map((m, idx) => <option key={m} value={idx + 1}>{m}</option>)}
+                  </select>
                 </div>
-                {i > 0 && <button onClick={() => removeKid(i)} style={{background:'var(--red-bg)', color:'var(--red)', border:'none', borderRadius:8, cursor:'pointer', height:44, fontSize:16}}>✕</button>}
+                <div className="form-group" style={{marginBottom:0}}>
+                  {i === 0 && <label className="form-label">Birth year *</label>}
+                  <select className="form-select" aria-label={`Kid ${i + 1} birth year`} value={kid.birthYear} onChange={e => updateKid(i, 'birthYear', e.target.value)}>
+                    <option value="">Year</option>
+                    {birthYearOptions().map(y => <option key={y} value={y}>{y}</option>)}
+                  </select>
+                </div>
+                {i > 0 ? <button onClick={() => removeKid(i)} aria-label={`Remove kid ${i + 1}`} style={{background:'var(--red-bg)', color:'var(--red)', border:'none', borderRadius:8, cursor:'pointer', height:44, fontSize:16}}>✕</button> : <span />}
               </div>
             ))}
             <button onClick={addKid} className="btn btn-secondary btn-sm" style={{marginBottom:20}}>+ Add another kid</button>

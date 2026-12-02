@@ -64,7 +64,10 @@ export default function Activities({ onSignupClick }) {
   useEffect(() => {
     async function load() {
       const { data } = await supabase.from('activities').select('*').order('category')
-      setActivities(data?.length ? data : ACTIVITIES)
+      const list = data?.length ? data : ACTIVITIES
+      setActivities(list)
+      const wanted = searchParams.get('activity')
+      if (wanted) setSelected(list.find(a => a.id === wanted) || null)
       setLoading(false)
     }
     load()

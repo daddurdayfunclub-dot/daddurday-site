@@ -3,10 +3,12 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
 import { EVENTS } from '../data/seedData'
 import { track } from '../lib/track'
+import { ageLabel } from '../lib/kids'
 
 function RSVPModal({ event, onClose, onSuccess }) {
   const { user, member, kids } = useAuth()
-  const [form, setForm] = useState({ adultCount: 1, kidCount: 1, selectedKids: [] })
+  // Default: all of your kids are coming; uncheck any who aren't
+  const [form, setForm] = useState({ adultCount: 1, kidCount: 1, selectedKids: kids.map(k => k.id) })
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
@@ -18,7 +20,10 @@ function RSVPModal({ event, onClose, onSuccess }) {
     setLoading(true); setError('')
     try {
       const { error } = await supabase.from('rsvps').insert({
-        event_id: event.id, member_id: user.id, adult_count: form.adultCount, kid_count: form.kidCount, kid_ids: form.selectedKids
+        event_id: event.id, member_id: user.id,
+        adult_count: parseInt(form.adultCount, 10) || 1,
+        kid_count: kids.length > 0 ? form.selectedKids.length : (parseInt(form.kidCount, 10) || 0),
+        kid_ids: kids.length > 0 ? form.selectedKids : []
       })
       if (error) throw error
       track('rsvp', { event_id: event.id })
@@ -56,7 +61,7 @@ function RSVPModal({ event, onClose, onSuccess }) {
               {kids.map(kid => (
                 <label key={kid.id} style={{display:'flex', alignItems:'center', gap:10, padding:'10px 14px', border:'1.5px solid', borderColor: form.selectedKids.includes(kid.id) ? 'var(--amber)' : 'var(--border)', borderRadius:9, cursor:'pointer', background: form.selectedKids.includes(kid.id) ? 'var(--amber-light)' : '#fff'}}>
                   <input type="checkbox" checked={form.selectedKids.includes(kid.id)} onChange={() => toggleKid(kid.id)} style={{accentColor:'var(--amber)'}}/>
-                  <span style={{fontWeight:500, fontSize:14}}>{kid.name || `Kid age ${kid.age}`} <span style={{color:'var(--muted)', fontWeight:400}}>· Age {kid.age}</span></span>
+                  <span style={{fontWeight:500, fontSize:14}}>{kid.name || 'Your kid'} <span style={{color:'var(--muted)', fontWeight:400}}>· {ageLabel(kid)}</span></span>
                 </label>
               ))}
             </div>

@@ -8,6 +8,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
+import { ageOf } from '../lib/kids'
 
 const EVENT_CATEGORIES = ['Outdoors', 'Build', 'Cooking', 'Camping']
 const ACTIVITY_CATEGORIES = ['Camping', 'Building', 'Scavenger Hunt', 'Cooking', 'Art']
@@ -36,16 +37,6 @@ function fmtDate(iso, withTime = true) {
 
 function slugify(text) {
   return text.toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80)
-}
-
-function ageOf(kid) {
-  if (kid.birth_year) {
-    const now = new Date()
-    let age = now.getFullYear() - kid.birth_year
-    if (kid.birth_month && now.getMonth() + 1 < kid.birth_month) age -= 1
-    return age
-  }
-  return kid.age
 }
 
 // Activity guide sections <-> plain text that's easy to type:

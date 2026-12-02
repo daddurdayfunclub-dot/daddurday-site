@@ -2,6 +2,34 @@ import { useState, useEffect } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
+import ProfileEditor from '../components/ProfileEditor'
+import { track } from '../lib/track'
+
+function RsvpRow({ rsvp, past, onCancel }) {
+  const [confirm, setConfirm] = useState(false)
+  const date = new Date(rsvp.events.event_date)
+  return (
+    <div style={{background:'#fff', border:'1px solid var(--border)', borderRadius:12, padding:'16px 20px', marginBottom:10, display:'flex', gap:14, alignItems:'center', flexWrap:'wrap', opacity: past ? 0.75 : 1}}>
+      <div style={{minWidth:50, textAlign:'center', background:'var(--navy)', borderRadius:9, padding:'8px 6px'}}>
+        <div style={{fontSize:9, color:'var(--amber)', fontWeight:600}}>{date.toLocaleString('en-US',{month:'short'}).toUpperCase()}</div>
+        <div className="bebas" style={{fontSize:24, color:'#fff'}}>{date.getDate()}</div>
+      </div>
+      <div style={{flex:1, minWidth:180}}>
+        <Link to="/events" style={{fontWeight:600, fontSize:14, color:'var(--navy)', textDecoration:'none'}}>{rsvp.events.title}</Link>
+        <div style={{fontSize:12, color:'var(--muted)'}}>{rsvp.events.location} · {date.toLocaleTimeString('en-US',{hour:'numeric', minute:'2-digit'})} · {rsvp.kid_count} kid{rsvp.kid_count === 1 ? '' : 's'}</div>
+      </div>
+      {past ? <span className="badge badge-navy">Went</span> : (
+        <>
+          <span className="badge badge-green">✓ Going</span>
+          <button className="btn btn-sm" onClick={() => (confirm ? onCancel() : setConfirm(true))}
+            style={{background: confirm ? 'var(--red)' : 'transparent', color: confirm ? '#fff' : 'var(--red)', border:'1.5px solid var(--red-bg)'}}>
+            {confirm ? 'Confirm cancel' : "Can't make it"}
+          </button>
+        </>
+      )}
+    </div>
+  )
+}
 
 export default function Dashboard() {
   const { user, member, kids, loading } = useAuth()
@@ -16,6 +44,11 @@ export default function Dashboard() {
     setRsvps(rsvpData || [])
     const { data: savedData } = await supabase.from('saved_activities').select('*, activities(*)').eq('member_id', user.id)
     setSavedActivities(savedData || [])
+  }
+
+  async function cancelRsvp(rsvp) {
+    const { error } = await supabase.from('rsvps').delete().eq('id', rsvp.id).eq('member_id', user.id)
+    if (!error) { track('rsvp_cancel', { event_id: rsvp.event_id }); loadDashboardData() }
   }
 
   if (loading) return <div className="loading-center"><div className="spinner" style={{borderTopColor:'var(--navy)'}}/></div>
@@ -75,19 +108,14 @@ export default function Dashboard() {
                 <div style={{fontSize:48, marginBottom:16}}>📅</div><div style={{fontSize:18, fontWeight:600, color:'var(--navy)', marginBottom:8}}>No events yet</div>
                 <Link to="/events" className="btn btn-primary">Browse events</Link>
               </div>
-            ) : upcomingRsvps.map(rsvp => {
-              const date = new Date(rsvp.events.event_date)
-              return (
-                <div key={rsvp.id} style={{background:'#fff', border:'1px solid var(--border)', borderRadius:12, padding:'16px 20px', marginBottom:10, display:'flex', gap:14, alignItems:'center', flexWrap:'wrap'}}>
-                  <div style={{minWidth:50, textAlign:'center', background:'var(--navy)', borderRadius:9, padding:'8px 6px'}}>
-                    <div style={{fontSize:9, color:'var(--amber)', fontWeight:600}}>{date.toLocaleString('en-US',{month:'short'}).toUpperCase()}</div>
-                    <div className="bebas" style={{fontSize:24, color:'#fff'}}>{date.getDate()}</div>
-                  </div>
-                  <div style={{flex:1}}><div style={{fontWeight:600, fontSize:14, color:'var(--navy)'}}>{rsvp.events.title}</div><div style={{fontSize:12, color:'var(--muted)'}}>{rsvp.events.location}</div></div>
-                  <span className="badge badge-green">✓ Going</span>
-                </div>
-              )
-            })}
+            ) : (
+              <>
+                {upcomingRsvps.length > 0 && <div style={{fontSize:12, fontWeight:700, letterSpacing:1, color:'var(--muted)', margin:'0 0 10px'}}>UPCOMING</div>}
+                {upcomingRsvps.map(rsvp => <RsvpRow key={rsvp.id} rsvp={rsvp} onCancel={() => cancelRsvp(rsvp)} />)}
+                {pastRsvps.length > 0 && <div style={{fontSize:12, fontWeight:700, letterSpacing:1, color:'var(--muted)', margin:'24px 0 10px'}}>PAST</div>}
+                {pastRsvps.map(rsvp => <RsvpRow key={rsvp.id} rsvp={rsvp} past />)}
+              </>
+            )}
           </div>
         )}
         {activeTab === 'activities' && (
@@ -102,34 +130,14 @@ export default function Dashboard() {
                 {savedActivities.map(saved => saved.activities && (
                   <div key={saved.id} style={{background:'#fff', border:'1px solid var(--border)', borderRadius:12, padding:18}}>
                     <div style={{fontWeight:600, fontSize:14, color:'var(--navy)', marginBottom:6}}>{saved.activities.title}</div>
-                    <Link to="/activities" className="btn btn-secondary btn-sm btn-full">View guide →</Link>
+                    <Link to={`/activities?activity=${saved.activity_id}`} className="btn btn-secondary btn-sm btn-full">View guide →</Link>
                   </div>
                 ))}
               </div>
             )}
           </div>
         )}
-        {activeTab === 'profile' && (
-          <div style={{maxWidth:600}}>
-            <div style={{background:'#fff', borderRadius:14, border:'1px solid var(--border)', padding:24, marginBottom:14}}>
-              <div style={{fontWeight:600, fontSize:16, color:'var(--navy)', marginBottom:16}}>Your profile</div>
-              {[{label:'Name', val: member?.first_name}, {label:'Email', val: user?.email}, {label:'City', val: member?.city}].map(item => (
-                <div key={item.label} style={{display:'grid', gridTemplateColumns:'120px 1fr', gap:8, padding:'10px 0', borderBottom:'1px solid var(--border)'}}>
-                  <div style={{fontSize:12, fontWeight:600, color:'var(--muted)'}}>{item.label}</div><div style={{fontSize:14, color:'var(--navy)'}}>{item.val}</div>
-                </div>
-              ))}
-            </div>
-            <div style={{background:'#fff', borderRadius:14, border:'1px solid var(--border)', padding:24}}>
-              <div style={{fontWeight:600, fontSize:16, color:'var(--navy)', marginBottom:16}}>Your kids</div>
-              {kids.map(kid => (
-                <div key={kid.id} style={{display:'flex', alignItems:'center', gap:12, padding:'10px 14px', background:'var(--gray)', borderRadius:9, marginBottom:8}}>
-                  <div style={{width:36, height:36, background:'var(--amber)', borderRadius:'50%', display:'flex', alignItems:'center', justifyContent:'center', fontSize:18}}>👧</div>
-                  <div><div style={{fontWeight:600, fontSize:14, color:'var(--navy)'}}>{kid.name || 'Kid'}</div><div style={{fontSize:12, color:'var(--muted)'}}>Age {kid.age}</div></div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+        {activeTab === 'profile' && <ProfileEditor />}
       </div>
     </div>
   )
