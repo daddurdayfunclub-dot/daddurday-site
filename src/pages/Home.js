@@ -3,7 +3,9 @@ import { Link } from 'react-router-dom'
 import { ArrowRight, Users, MapPin } from 'lucide-react'
 import { useAuth } from '../lib/AuthContext'
 import { supabase } from '../lib/supabase'
-import { loadEvents, TRIBES, LIVE_TRIBE, nextSaturday, fmt } from '../lib/events'
+import { loadEvents, LIVE_TRIBE, nextSaturday, fmt } from '../lib/events'
+import { loadTribes } from '../lib/tribes'
+import TribeCards from '../components/TribeCards'
 import { CATEGORY_LIST } from '../lib/categories'
 import CategoryIcon from '../components/CategoryIcon'
 import EventRow from '../components/EventRow'
@@ -11,11 +13,14 @@ import mark from '../brand/mark-primary.svg'
 import markReverse from '../brand/mark-reverse.svg'
 
 export default function Home({ onSignupClick }) {
-  const { user } = useAuth()
+  const { user, member } = useAuth()
   const [events, setEvents] = useState(null)
+  const [tribes, setTribes] = useState([])
   const [mine, setMine] = useState([])
 
-  useEffect(() => { loadEvents().then(list => setEvents(list.slice(0, 5))) }, [])
+  useEffect(() => { loadTribes().then(setTribes) }, [])
+  // Logged-in dads see their own tribe's Saturdays first
+  useEffect(() => { loadEvents({ tribeId: member?.tribe_id || null }).then(list => setEvents(list.slice(0, 5))) }, [member?.tribe_id])
   useEffect(() => {
     if (!user) { setMine([]); return }
     supabase.from('rsvps').select('event_id').eq('member_id', user.id).then(({ data }) => setMine((data || []).map(r => r.event_id)))
@@ -67,7 +72,7 @@ export default function Home({ onSignupClick }) {
                 <h2 className="section-title" style={{ margin: '8px 0 0' }}>Make a plan.</h2>
               </div>
               <div className="btn btn-secondary btn-sm" style={{ cursor: 'default', gap: 8 }}>
-                <MapPin size={18} strokeWidth={1.75} aria-hidden="true" /> {LIVE_TRIBE}
+                <MapPin size={18} strokeWidth={1.75} aria-hidden="true" /> {member?.tribe?.name || LIVE_TRIBE}
               </div>
             </div>
             {events === null ? <div className="loading-center"><div className="spinner" /></div>
@@ -114,26 +119,7 @@ export default function Home({ onSignupClick }) {
               <div className="eyebrow">One club / many tribes</div>
               <h2 className="section-title" style={{ marginTop: 8 }}>Local by design.</h2>
               <p className="section-sub">Different places. Different Saturdays. Same club.</p>
-              <div className="tribe-cards">
-                {TRIBES.map(t => (
-                  <Link key={t.name} to="/tribes" className="tribe-card" style={{ textDecoration: 'none', color: 'var(--brand-navy)' }}>
-                    <img src={mark} alt="" width="56" height="30" style={{ width: 56, height: 'auto' }} />
-                    <div>
-                      <div className="eyebrow">{t.status === 'founding' ? 'Founding tribe' : 'Planned tribe'}</div>
-                      <div className="display" style={{ fontSize: 26, textTransform: 'none', letterSpacing: '-0.02em', marginTop: 2 }}>{t.name}</div>
-                      <div style={{ fontSize: 14, color: 'var(--brand-slate)' }}>{t.region}</div>
-                    </div>
-                  </Link>
-                ))}
-                <Link to="/tribes" className="tribe-card" style={{ background: 'var(--brand-navy)', color: 'var(--brand-sand)', textDecoration: 'none' }}>
-                  <div style={{ width: 56, height: 56, border: '2px dashed var(--brand-orange)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, fontSize: 28, color: 'var(--brand-orange)', fontWeight: 700 }}>+</div>
-                  <div>
-                    <div className="eyebrow eyebrow-dark">Your city?</div>
-                    <div className="display" style={{ fontSize: 26, textTransform: 'none', letterSpacing: '-0.02em', marginTop: 2 }}>Start a tribe</div>
-                    <div style={{ fontSize: 14, color: 'rgba(246,241,232,0.8)' }}>It takes one dad.</div>
-                  </div>
-                </Link>
-              </div>
+              <TribeCards tribes={tribes} myTribeId={member?.tribe_id} />
             </div>
           </section>
 

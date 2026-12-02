@@ -37,7 +37,7 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
   const [toast, setToast] = useState('')
 
   const load = useCallback(async () => {
-    const { data: row } = await supabase.from('events').select('*').eq('id', id).maybeSingle()
+    const { data: row } = await supabase.from('events').select('*, tribe:tribes(name, slug)').eq('id', id).maybeSingle()
     if (!row) { setEv(null); return }
     const [{ data: counts }, { data: hosts }] = await Promise.all([supabase.rpc('event_rsvp_counts'), supabase.rpc('event_hosts')])
     setEv(decorate(row, (counts || []).find(c => c.event_id === id), (hosts || []).find(h => h.event_id === id)))
@@ -139,7 +139,7 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
             </div>
           )}
 
-          <div className="eyebrow" style={{ marginTop: 28 }}>{LIVE_TRIBE} tribe · {ev.category}</div>
+          <div className="eyebrow" style={{ marginTop: 28 }}>{ev.tribe ? <Link to={`/tribes/${ev.tribe.slug}`} style={{ color: 'inherit', textDecoration: 'none' }}>{ev.tribe.name} tribe</Link> : `${LIVE_TRIBE} tribe`} · {ev.category}</div>
           <h1 className="display" style={{ fontSize: 'clamp(45px, 5vw, 64px)', lineHeight: 1, margin: '8px 0 24px' }}>{ev.title}</h1>
           {!ev.is_active && <p className="badge badge-red" style={{ marginBottom: 16 }}>This event is no longer listed</p>}
 
@@ -164,7 +164,7 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
                 <div style={{ width: 48, height: 48, borderRadius: '50%', background: 'var(--surface-muted)', border: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 }}>
                   {ev.host.host_name.split(' ').map(p => p[0]).join('').slice(0, 2)}
                 </div>
-                <div><div style={{ fontWeight: 700 }}>{ev.host.host_name}</div><div style={{ fontSize: 14, color: 'var(--brand-slate)' }}>{ROLE[ev.host.host_role] || 'Host'} · {LIVE_TRIBE} tribe</div></div>
+                <div><div style={{ fontWeight: 700 }}>{ev.host.host_name}</div><div style={{ fontSize: 14, color: 'var(--brand-slate)' }}>{ROLE[ev.host.host_role] || 'Host'} · {ev.tribe?.name || LIVE_TRIBE} tribe</div></div>
               </div>
               <p style={{ fontSize: 15, color: 'var(--brand-slate)', marginBottom: 12 }}>Your host will welcome first-timers and help families get settled.</p>
               <Link to="/code-of-conduct" className="link-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44 }}><ShieldCheck size={20} strokeWidth={1.75} /> Read the code of conduct</Link>

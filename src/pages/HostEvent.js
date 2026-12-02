@@ -9,6 +9,8 @@ import { isStaff } from '../lib/roles'
 import { track } from '../lib/track'
 import { CATEGORY_LIST } from '../lib/categories'
 import CategoryIcon from '../components/CategoryIcon'
+import { useEffect } from 'react'
+import { loadTribes } from '../lib/tribes'
 
 export default function HostEvent({ onSignupClick, onLoginClick }) {
   const { user, member, loading } = useAuth()
@@ -18,6 +20,10 @@ export default function HostEvent({ onSignupClick, onLoginClick }) {
     title: '', category: CATEGORY_LIST.includes(params.get('category')) ? params.get('category') : '',
     date: '', start: '09:00', end: '11:00', location: '', address: '', description: '', age_min: 3, age_max: 14, max_spots: '12'
   })
+  const [tribes, setTribes] = useState([])
+  const [tribeId, setTribeId] = useState('')
+  useEffect(() => { loadTribes().then(all => setTribes(all.filter(t => t.status === 'live'))) }, [])
+  useEffect(() => { if (!tribeId && tribes.length) setTribeId(member?.tribe_id && tribes.some(t => t.id === member.tribe_id) ? member.tribe_id : tribes[0].id) }, [tribes, member, tribeId])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
@@ -53,7 +59,7 @@ export default function HostEvent({ onSignupClick, onLoginClick }) {
       description: form.description.trim().slice(0, 4000) || null,
       age_min: parseInt(form.age_min, 10) || 0, age_max: parseInt(form.age_max, 10) || 18,
       max_spots: form.max_spots ? Math.max(1, parseInt(form.max_spots, 10)) : null,
-      price: 'Free', is_active: true, created_by: user.id,
+      price: 'Free', is_active: true, created_by: user.id, tribe_id: tribeId || null,
       approval_status: staff ? 'approved' : 'pending'
     }).select('id').single()
     setSaving(false)
@@ -85,6 +91,12 @@ export default function HostEvent({ onSignupClick, onLoginClick }) {
           </div>
         </fieldset>
 
+        {tribes.length > 1 && (
+          <div className="form-group"><label className="form-label" htmlFor="h-tribe">Tribe</label>
+            <select id="h-tribe" className="form-select" value={tribeId} onChange={e => setTribeId(e.target.value)}>
+              {tribes.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select></div>
+        )}
         <div className="form-group"><label className="form-label" htmlFor="h-title">Event name *</label>
           <input id="h-title" className="form-input" maxLength={120} value={form.title} onChange={e => set('title', e.target.value)} placeholder="Saturday morning bike ride" /></div>
 

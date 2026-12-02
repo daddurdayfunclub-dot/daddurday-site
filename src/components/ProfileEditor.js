@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
 import { MONTHS, birthYearOptions, ageLabel } from '../lib/kids'
+import { isChief } from '../lib/roles'
 
 const box = { background: '#fff', borderRadius: 14, border: '1px solid var(--border)', padding: 24, marginBottom: 14 }
 
@@ -97,7 +98,7 @@ function KidRow({ kid, onSaved, onDeleted }) {
 export default function ProfileEditor() {
   const { user, member, kids, refreshMemberData, deleteAccount } = useAuth()
   const navigate = useNavigate()
-  const [form, setForm] = useState({ first_name: member?.first_name || '', city: member?.city || '', favorite_activity: member?.favorite_activity || '' })
+  const [form, setForm] = useState({ first_name: member?.first_name || '', city: member?.city || '', favorite_activity: member?.favorite_activity || '', bio: member?.bio || '' })
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
   const [adding, setAdding] = useState(false)
@@ -111,7 +112,8 @@ export default function ProfileEditor() {
     const { error } = await supabase.from('members').update({
       first_name: form.first_name.trim().slice(0, 60),
       city: form.city.trim().slice(0, 80),
-      favorite_activity: form.favorite_activity.trim().slice(0, 120) || null
+      favorite_activity: form.favorite_activity.trim().slice(0, 120) || null,
+      ...(isChief(member) ? { bio: form.bio.trim().slice(0, 500) || null } : {})
     }).eq('id', user.id)
     setSaving(false)
     if (error) setMsg(error.message)
@@ -138,6 +140,12 @@ export default function ProfileEditor() {
           <input className="form-input" maxLength={80} value={form.city} onChange={e => setForm(f => ({ ...f, city: e.target.value }))} /></div>
         <div className="form-group"><label className="form-label">Favorite thing to do together</label>
           <input className="form-input" maxLength={120} value={form.favorite_activity} onChange={e => setForm(f => ({ ...f, favorite_activity: e.target.value }))} /></div>
+        {isChief(member) && (
+          <div className="form-group"><label className="form-label">Chief bio</label>
+            <textarea className="form-input" rows={3} maxLength={500} value={form.bio} onChange={e => setForm(f => ({ ...f, bio: e.target.value }))} placeholder="Shown on your tribe page. Who you are, your kids' ages, your favorite Saturday." /></div>
+        )}
+        <div className="form-group"><label className="form-label">Home tribe</label>
+          <div style={{ fontSize: 14, padding: '4px 0' }}>{member?.tribe ? <a href={`/tribes/${member.tribe.slug}`}>{member.tribe.name}</a> : 'None yet. Pick one on the Tribes page.'} <span style={{ color: 'var(--muted)' }}>· To change it, use "Ask to move here" on the other tribe's page.</span></div></div>
         <div className="form-group"><label className="form-label">Email</label>
           <div style={{ fontSize: 14, color: 'var(--muted)', padding: '4px 0' }}>{user?.email}</div></div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>

@@ -4,25 +4,29 @@ import { MapPin, Plus } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
 import { CATEGORY_LIST } from '../lib/categories'
-import { loadEvents, fmt, LIVE_TRIBE } from '../lib/events'
+import { loadEvents, fmt } from '../lib/events'
+import { loadTribes } from '../lib/tribes'
 import CategoryIcon from '../components/CategoryIcon'
 import EventRow from '../components/EventRow'
 
 export default function Events() {
-  const { user } = useAuth()
+  const { user, member } = useAuth()
+  const [tribes, setTribes] = useState([])
   const [events, setEvents] = useState(null)
   const [mine, setMine] = useState([])
   const [params, setParams] = useSearchParams()
   const category = params.get('category') || 'All'
-  const setCategory = c => setParams(c === 'All' ? {} : { category: c })
+  const tribeSlug = params.get('tribe') || member?.tribe?.slug || 'all'
+  const setCategory = c => { const p = Object.fromEntries(params); if (c === 'All') delete p.category; else p.category = c; setParams(p) }
+  const setTribe = t => { const p = Object.fromEntries(params); p.tribe = t; setParams(p) }
 
-  useEffect(() => { loadEvents().then(setEvents) }, [])
+  useEffect(() => { loadEvents().then(setEvents); loadTribes().then(all => setTribes(all.filter(t => t.status === 'live'))) }, [])
   useEffect(() => {
     if (!user) { setMine([]); return }
     supabase.from('rsvps').select('event_id').eq('member_id', user.id).then(({ data }) => setMine((data || []).map(r => r.event_id)))
   }, [user])
 
-  const filtered = useMemo(() => (events || []).filter(e => category === 'All' || e.category === category), [events, category])
+  const filtered = useMemo(() => (events || []).filter(e => (category === 'All' || e.category === category) && (tribeSlug === 'all' || e.tribe?.slug === tribeSlug)), [events, category, tribeSlug])
   // Group by local date
   const groups = useMemo(() => {
     const g = []
@@ -45,7 +49,7 @@ export default function Events() {
     <div>
       <section className="section" style={{ paddingBottom: 24 }}>
         <div className="section-inner">
-          <div className="eyebrow slash-eyebrow">{LIVE_TRIBE} tribe</div>
+          <div className="eyebrow slash-eyebrow">{tribeSlug === 'all' ? 'All tribes' : `${tribes.find(t => t.slug === tribeSlug)?.name || ''} tribe`}</div>
           <h1 className="display" style={{ fontSize: 'var(--fs-h1)', lineHeight: 'var(--lh-h1)', margin: '12px 0 12px' }}>Events.</h1>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' }}>
             <p style={{ fontSize: 19, color: 'var(--brand-slate)', maxWidth: 560 }}>Real meetups for dads and kids. Pick a Saturday, bring the crew, or host your own.</p>
@@ -56,7 +60,14 @@ export default function Events() {
       <section className="section" style={{ paddingTop: 0 }}>
         <div className="section-inner">
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 24 }} role="group" aria-label="Filter by activity">
-            <span style={{ ...chip(false), cursor: 'default' }}><MapPin size={18} strokeWidth={1.75} aria-hidden="true" />{LIVE_TRIBE}</span>
+            <label style={{ ...chip(false), paddingRight: 4 }}>
+              <MapPin size={18} strokeWidth={1.75} aria-hidden="true" />
+              <span className="sr-only">Tribe</span>
+              <select value={tribeSlug} onChange={e => setTribe(e.target.value)} style={{ border: 'none', background: 'transparent', font: 'inherit', fontWeight: 600, color: 'inherit', cursor: 'pointer', minHeight: 40 }}>
+                <option value="all">All tribes</option>
+                {tribes.map(t => <option key={t.slug} value={t.slug}>{t.name}</option>)}
+              </select>
+            </label>
             {['All', ...CATEGORY_LIST].map(c => (
               <button key={c} onClick={() => setCategory(c)} style={chip(category === c)} aria-pressed={category === c}>
                 {c !== 'All' && <CategoryIcon category={c} size={18} />}{c}

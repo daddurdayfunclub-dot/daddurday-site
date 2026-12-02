@@ -40,6 +40,7 @@ export default function Nav({ onSignupClick, onLoginClick }) {
           </Link>
           <nav className="nav-links" aria-label="Main">
             {LINKS.map(([to, label]) => <NavLink key={to} to={to}>{label}</NavLink>)}
+            {member?.tribe && <NavLink to={`/tribes/${member.tribe.slug}`}>My tribe</NavLink>}
           </nav>
           <div className="nav-right">
             {user ? (
@@ -63,6 +64,7 @@ export default function Nav({ onSignupClick, onLoginClick }) {
       </header>
       {menuOpen && (
         <nav id="mobile-menu" className="mobile-menu" aria-label="Menu">
+          {member?.tribe && <Link to={`/tribes/${member.tribe.slug}`}>My tribe · {member.tribe.name}</Link>}
           {LINKS.map(([to, label]) => <Link key={to} to={to}>{label}</Link>)}
           <Link to="/blog">Journal</Link>
           {user ? (

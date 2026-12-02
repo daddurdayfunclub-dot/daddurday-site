@@ -1,9 +1,44 @@
-import { Link } from 'react-router-dom'
-import { ArrowRight, Plus } from 'lucide-react'
-import { TRIBES } from '../lib/events'
-import mark from '../brand/mark-primary.svg'
+import { useEffect, useState } from 'react'
+import { Check } from 'lucide-react'
+import { supabase } from '../lib/supabase'
+import { useAuth } from '../lib/AuthContext'
+import { loadTribes } from '../lib/tribes'
+import TribeCards from '../components/TribeCards'
 
-export default function Tribes({ onSignupClick }) {
+function StartTribe() {
+  const { user } = useAuth()
+  const [form, setForm] = useState({ city: '', email: user?.email || '', lead: false })
+  const [done, setDone] = useState(false)
+  const [error, setError] = useState('')
+  async function submit(e) {
+    e.preventDefault(); setError('')
+    if (!form.city.trim()) { setError('Tell us your city.'); return }
+    const { error } = await supabase.from('tribe_interest').insert({ city: form.city.trim(), email: form.email.trim(), wants_to_lead: form.lead, member_id: user?.id || null })
+    if (error) setError(error.message.includes('email') ? 'Check the email address.' : 'Something went wrong. Try again.')
+    else setDone(true)
+  }
+  if (done) return <p style={{ fontSize: 17, fontWeight: 600, display: 'flex', gap: 8, alignItems: 'center' }}><Check size={22} strokeWidth={2.5} color="var(--brand-orange)" /> Got it. We'll be in touch about {form.city}.</p>
+  return (
+    <form onSubmit={submit} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, alignItems: 'end', maxWidth: 820 }}>
+      <div className="form-group" style={{ marginBottom: 0 }}><label className="form-label" htmlFor="st-city" style={{ color: 'var(--brand-sand)' }}>Your city</label>
+        <input id="st-city" className="form-input" value={form.city} maxLength={80} onChange={e => setForm(f => ({ ...f, city: e.target.value }))} placeholder="Oklahoma City" /></div>
+      <div className="form-group" style={{ marginBottom: 0 }}><label className="form-label" htmlFor="st-email" style={{ color: 'var(--brand-sand)' }}>Email</label>
+        <input id="st-email" type="email" required className="form-input" value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} autoComplete="email" /></div>
+      <button className="btn btn-primary" type="submit">Start a tribe</button>
+      <label style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 44, cursor: 'pointer', gridColumn: '1 / -1' }}>
+        <input type="checkbox" checked={form.lead} onChange={e => setForm(f => ({ ...f, lead: e.target.checked }))} style={{ width: 20, height: 20, accentColor: 'var(--brand-orange)' }} />
+        I'd like to lead it as chief
+      </label>
+      {error && <p className="form-error" style={{ gridColumn: '1 / -1', color: '#FFB38A' }}>{error}</p>}
+    </form>
+  )
+}
+
+export default function Tribes() {
+  const { member } = useAuth()
+  const [tribes, setTribes] = useState(null)
+  useEffect(() => { loadTribes().then(setTribes) }, [])
+
   return (
     <div>
       <section className="section" style={{ paddingBottom: 32 }}>
@@ -17,41 +52,15 @@ export default function Tribes({ onSignupClick }) {
       </section>
       <section className="section" style={{ paddingTop: 0 }}>
         <div className="section-inner">
-          <div className="tribe-cards">
-            {TRIBES.map(t => (
-              <div key={t.name} className="tribe-card">
-                <img src={mark} alt="" width="56" height="30" style={{ width: 56, height: 'auto' }} />
-                <div>
-                  <div className="eyebrow">{t.status === 'founding' ? 'Founding tribe · live' : 'Planned tribe'}</div>
-                  <div className="display" style={{ fontSize: 26, textTransform: 'none', letterSpacing: '-0.02em', marginTop: 2 }}>{t.name}</div>
-                  <div style={{ fontSize: 14, color: 'var(--brand-slate)' }}>{t.region}</div>
-                  {t.status === 'founding' && <Link to="/events" className="link-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 44 }}>See events <ArrowRight size={16} strokeWidth={2} /></Link>}
-                </div>
-              </div>
-            ))}
-            <a href="mailto:daddurdayfunclub@gmail.com?subject=Start%20a%20tribe&body=City%3A%0AI%27d%20like%20to%20lead%20it%20as%20chief%3A%20yes%2Fno%0A" className="tribe-card"
-              style={{ background: 'var(--brand-navy)', color: 'var(--brand-sand)', textDecoration: 'none', borderTopColor: 'var(--brand-orange)' }}>
-              <div style={{ width: 56, height: 56, border: '2px dashed var(--brand-orange)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Plus size={28} strokeWidth={2} color="var(--brand-orange)" /></div>
-              <div>
-                <div className="eyebrow eyebrow-dark">Your city?</div>
-                <div className="display" style={{ fontSize: 26, textTransform: 'none', letterSpacing: '-0.02em', marginTop: 2 }}>Start a tribe</div>
-                <div style={{ fontSize: 14, color: 'rgba(246,241,232,0.8)' }}>Bring Daddurday to your town, or lead it as chief.</div>
-              </div>
-            </a>
-          </div>
+          {tribes === null ? <div className="loading-center"><div className="spinner" /></div> : <TribeCards tribes={tribes} myTribeId={member?.tribe_id} />}
         </div>
       </section>
-      <section className="section section-dark">
-        <div className="section-inner" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 24, flexWrap: 'wrap' }}>
-          <div>
-            <div className="eyebrow eyebrow-dark">How tribes start</div>
-            <h2 className="section-title section-title-white" style={{ marginTop: 8, marginBottom: 6 }}>It takes one dad.</h2>
-            <p style={{ color: 'rgba(246,241,232,0.85)', maxWidth: 560 }}>One dad hosts a Saturday, a few families show up, and a tribe starts. Tell us your city and we'll help you get the first one on the calendar.</p>
-          </div>
-          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-            <a className="btn btn-primary" href="mailto:daddurdayfunclub@gmail.com?subject=Start%20a%20tribe">Start a tribe <ArrowRight size={18} strokeWidth={2} /></a>
-            <button className="btn" style={{ border: '1px solid var(--brand-sand)', color: 'var(--brand-sand)', background: 'transparent' }} onClick={onSignupClick}>Join free</button>
-          </div>
+      <section className="section section-dark" id="start">
+        <div className="section-inner">
+          <div className="eyebrow eyebrow-dark">How tribes start</div>
+          <h2 className="section-title section-title-white" style={{ marginTop: 8, marginBottom: 6 }}>It takes one dad.</h2>
+          <p style={{ color: 'rgba(246,241,232,0.85)', maxWidth: 620, marginBottom: 24 }}>One dad hosts a Saturday, a few families show up, and a tribe starts. Tell us your city and we'll help you put the first one on the calendar.</p>
+          <StartTribe />
         </div>
       </section>
     </div>

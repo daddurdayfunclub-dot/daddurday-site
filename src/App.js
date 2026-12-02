@@ -14,6 +14,7 @@ import Activities from './pages/Activities'
 import ActivityGuide from './pages/ActivityGuide'
 import About from './pages/About'
 import Tribes from './pages/Tribes'
+import TribePage from './pages/TribePage'
 import Dashboard from './pages/Dashboard'
 import { CodeOfConduct, Privacy, Terms } from './pages/Legal'
 import './styles/global.css'
@@ -72,6 +73,7 @@ function AppContent() {
         <Route path="/our-story" element={<About onSignupClick={openSignup} />} />
         <Route path="/about" element={<Navigate to="/our-story" replace />} />
         <Route path="/tribes" element={<Tribes onSignupClick={openSignup} />} />
+        <Route path="/tribes/:slug" element={<TribePage onSignupClick={openSignup} />} />
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/code-of-conduct" element={<CodeOfConduct />} />
         <Route path="/privacy" element={<Privacy />} />

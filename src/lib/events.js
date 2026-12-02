@@ -3,12 +3,7 @@
 
 import { supabase } from './supabase'
 
-export const TRIBES = [
-  { name: 'Orange County', region: 'Coastal California', status: 'founding' },
-  { name: 'Austin', region: 'Texas', status: 'planned' },
-  { name: 'London', region: 'United Kingdom', status: 'planned' }
-]
-export const LIVE_TRIBE = 'Orange County'
+export const LIVE_TRIBE = 'Orange County' // fallback label only
 
 export const fmt = {
   dow: d => new Date(d).toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase(),
@@ -48,9 +43,10 @@ export function nextSaturday() {
 }
 
 // Upcoming active events plus public RSVP totals and host names
-export async function loadEvents({ upcoming = true } = {}) {
-  let q = supabase.from('events').select('*').eq('is_active', true).order('event_date', { ascending: true })
+export async function loadEvents({ upcoming = true, tribeId = null } = {}) {
+  let q = supabase.from('events').select('*, tribe:tribes(name, slug)').eq('is_active', true).eq('approval_status', 'approved').order('event_date', { ascending: true })
   if (upcoming) q = q.gte('event_date', new Date().toISOString())
+  if (tribeId) q = q.eq('tribe_id', tribeId)
   const [{ data: events }, { data: counts }, { data: hosts }] = await Promise.all([
     q, supabase.rpc('event_rsvp_counts'), supabase.rpc('event_hosts')
   ])

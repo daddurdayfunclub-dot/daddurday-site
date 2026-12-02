@@ -2,9 +2,13 @@ import { useState } from 'react'
 import { useAuth } from '../lib/AuthContext'
 import { track } from '../lib/track'
 import { MONTHS, birthYearOptions } from '../lib/kids'
+import { useEffect } from 'react'
+import { loadTribes } from '../lib/tribes'
 
 export function SignupModal({ onClose, onSwitchToLogin }) {
   const { signUp } = useAuth()
+  const [tribes, setTribes] = useState([])
+  useEffect(() => { loadTribes().then(setTribes) }, [])
   const [step, setStep] = useState(1)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -12,7 +16,8 @@ export function SignupModal({ onClose, onSwitchToLogin }) {
     firstName: '', email: '', password: '', city: '',
     howHeard: '', favoriteActivity: '',
     kids: [{ name: '', birthMonth: '', birthYear: '' }],
-    agreed: false
+    agreed: false,
+    tribe: '', waitlistCity: '', wantsToLead: false
   })
 
   const update = (field, value) => setForm(f => ({ ...f, [field]: value }))
@@ -33,7 +38,10 @@ export function SignupModal({ onClose, onSwitchToLogin }) {
         firstName: form.firstName, city: form.city,
         howHeard: form.howHeard, favoriteActivity: form.favoriteActivity,
         kidsData: form.kids,
-        agreedTerms: form.agreed
+        agreedTerms: form.agreed,
+        tribe: tribes.find(t => t.slug === form.tribe) || null,
+        waitlistCity: form.tribe === '__other' ? form.waitlistCity : '',
+        wantsToLead: form.wantsToLead
       })
       track('signup_submit', { kids: form.kids.filter(k => k.birthYear).length, how_heard: form.howHeard || null })
       if (!result.session) {
@@ -72,9 +80,33 @@ export function SignupModal({ onClose, onSwitchToLogin }) {
               <label className="form-label">City / Neighborhood *</label>
               <input className="form-input" placeholder="Dana Point" value={form.city} onChange={e => update('city', e.target.value)} />
             </div>
+            <div className="form-group">
+              <label className="form-label" htmlFor="su-tribe">Your tribe *</label>
+              <select id="su-tribe" className="form-select" value={form.tribe} onChange={e => update('tribe', e.target.value)}>
+                <option value="">Choose your local tribe</option>
+                {tribes.filter(t => t.status === 'live').map(t => <option key={t.slug} value={t.slug}>{t.name} · {t.region}</option>)}
+                {tribes.filter(t => t.status !== 'live').map(t => <option key={t.slug} value={t.slug}>{t.name} (coming soon, join the waitlist)</option>)}
+                <option value="__other">My city isn't listed</option>
+              </select>
+              <div className="form-hint">Your home tribe is where you'll see local Saturdays. Changing it later goes through an organizer.</div>
+            </div>
+            {(form.tribe === '__other' || tribes.some(t => t.slug === form.tribe && t.status !== 'live')) && (
+              <div style={{ background: 'var(--brand-sand)', padding: 14, borderRadius: 'var(--radius)', marginBottom: 16 }}>
+                {form.tribe === '__other' && (
+                  <div className="form-group"><label className="form-label" htmlFor="su-wcity">Which city?</label>
+                    <input id="su-wcity" className="form-input" maxLength={80} value={form.waitlistCity} onChange={e => update('waitlistCity', e.target.value)} placeholder="Oklahoma City" /></div>
+                )}
+                <label style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 44, cursor: 'pointer', fontSize: 14 }}>
+                  <input type="checkbox" checked={form.wantsToLead} onChange={e => update('wantsToLead', e.target.checked)} style={{ width: 20, height: 20, accentColor: 'var(--brand-navy)' }} />
+                  I'd like to help start it as chief
+                </label>
+                <div className="form-hint">You'll join the club now and we'll tell you when your tribe launches.</div>
+              </div>
+            )}
             <button className="btn btn-primary btn-full btn-lg"
               onClick={() => {
-                if (!(form.firstName && form.email && form.password && form.city)) setError('Please fill out all required fields.')
+                if (!(form.firstName && form.email && form.password && form.city && form.tribe)) setError('Please fill out all required fields, including your tribe.')
+                else if (form.tribe === '__other' && !form.waitlistCity.trim()) setError('Tell us which city.')
                 else if (form.password.length < 8) setError('Password needs at least 8 characters.')
                 else { setError(''); setStep(2) }
               }}>
