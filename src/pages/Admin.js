@@ -9,6 +9,9 @@ import { Link, Navigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
 import { ageOf } from '../lib/kids'
+import RichEditor from '../components/RichEditor'
+import CoverPhotoInput from '../components/CoverPhotoInput'
+import { looksLikeHtml, legacyTextToHtml, sectionsToHtml } from '../lib/richText'
 
 const EVENT_CATEGORIES = ['Outdoors', 'Build', 'Cooking', 'Camping']
 const ACTIVITY_CATEGORIES = ['Camping', 'Building', 'Scavenger Hunt', 'Cooking', 'Art']
@@ -39,30 +42,6 @@ function slugify(text) {
   return text.toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80)
 }
 
-// Activity guide sections <-> plain text that's easy to type:
-//   ## Packing List
-//   - Tent
-//   - Headlamps
-function sectionsToText(sections = []) {
-  return sections.map(s => `## ${s.title}\n` + (s.items || []).map(i => `- ${i}`).join('\n')).join('\n\n')
-}
-function textToSections(text) {
-  const sections = []
-  let current = null
-  text.split('\n').forEach(raw => {
-    const line = raw.trim()
-    if (!line) return
-    if (line.startsWith('## ')) {
-      current = { title: line.slice(3).trim(), items: [] }
-      sections.push(current)
-    } else {
-      if (!current) { current = { title: 'Details', items: [] }; sections.push(current) }
-      current.items.push(line.replace(/^[-*]\s*/, ''))
-    }
-  })
-  return sections
-}
-
 function Field({ label, hint, children }) {
   return (
     <div className="form-group">
@@ -77,10 +56,10 @@ function Row({ children }) {
   return <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>{children}</div>
 }
 
-function EditorModal({ title, onClose, children }) {
+function EditorModal({ title, onClose, children, wide }) {
   return (
     <div className="modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
-      <div className="modal" style={{ maxWidth: 680 }}>
+      <div className="modal" style={{ maxWidth: wide ? 920 : 680 }}>
         <button className="modal-close" onClick={onClose} aria-label="Close">✕</button>
         <div className="modal-title" style={{ marginBottom: 20 }}>{title}</div>
         {children}
@@ -138,6 +117,7 @@ function EventEditor({ initial, onClose, onSaved }) {
       age_min: parseInt(form.age_min, 10) || 0,
       age_max: parseInt(form.age_max, 10) || 18,
       image_emoji: form.image_emoji || '🏕️',
+      cover_url: form.cover_url || null,
       is_active: !!form.is_active
     }
     const { error } = initial.id
@@ -161,6 +141,7 @@ function EventEditor({ initial, onClose, onSaved }) {
       </Row>
       <Field label="Location name *" hint="Short name shown on the event card"><input className="form-input" value={form.location} onChange={e => set('location', e.target.value)} placeholder="Doheny State Beach" /></Field>
       <Field label="Street address" hint="Used for the map and directions"><input className="form-input" value={form.address || ''} onChange={e => set('address', e.target.value)} placeholder="25300 Dana Point Harbor Dr, Dana Point, CA 92629" /></Field>
+      <CoverPhotoInput value={form.cover_url || ''} onChange={v => set('cover_url', v)} folder="events" />
       <Field label="Description"><textarea className="form-input" rows={5} value={form.description || ''} onChange={e => set('description', e.target.value)} placeholder="What we're doing, what to bring, where to meet" /></Field>
       <Row>
         <Field label="Max spots" hint="Families. Blank = no limit"><input className="form-input" type="number" min="1" value={form.max_spots} onChange={e => set('max_spots', e.target.value)} /></Field>
@@ -326,10 +307,12 @@ function EventsAdmin({ toast }) {
 
 // ---------- Blog ----------
 
-const EMPTY_POST = { title: '', slug: '', category: '', excerpt: '', content: '', author_name: '', author_bio: '', image_emoji: '📖', image_bg: '#FFF3DC', published: false }
+const EMPTY_POST = { title: '', slug: '', category: '', excerpt: '', content: '', cover_url: '', author_name: '', author_bio: '', published: false }
 
 function PostEditor({ initial, defaultAuthor, onClose, onSaved }) {
-  const [form, setForm] = useState(initial.id ? initial : { ...EMPTY_POST, author_name: defaultAuthor })
+  const [form, setForm] = useState(initial.id
+    ? { ...initial, content: looksLikeHtml(initial.content) ? initial.content : legacyTextToHtml(initial.content || '') }
+    : { ...EMPTY_POST, author_name: defaultAuthor })
   const [slugTouched, setSlugTouched] = useState(!!initial.id)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -342,7 +325,7 @@ function PostEditor({ initial, defaultAuthor, onClose, onSaved }) {
     const row = {
       title: form.title.trim(), slug: slugify(form.slug), category: form.category?.trim() || null,
       excerpt: form.excerpt?.trim() || null, content: form.content || '', author_name: form.author_name.trim(),
-      author_bio: form.author_bio?.trim() || null, image_emoji: form.image_emoji || '📖', image_bg: form.image_bg || '#FFF3DC',
+      author_bio: form.author_bio?.trim() || null, cover_url: form.cover_url || null,
       published,
       ...(published && !initial.published ? { published_at: new Date().toISOString() } : {})
     }
@@ -355,22 +338,16 @@ function PostEditor({ initial, defaultAuthor, onClose, onSaved }) {
   }
 
   return (
-    <EditorModal title={initial.id ? 'Edit post' : 'New post'} onClose={onClose}>
+    <EditorModal wide title={initial.id ? 'Edit post' : 'New post'} onClose={onClose}>
       <Field label="Title *"><input className="form-input" value={form.title} onChange={e => { set('title', e.target.value); if (!slugTouched) set('slug', slugify(e.target.value)) }} /></Field>
       <Field label="Web address *" hint={`daddurday.com/blog/${form.slug || 'your-post'}`}><input className="form-input" value={form.slug} onChange={e => { setSlugTouched(true); set('slug', e.target.value) }} /></Field>
-      <Row>
-        <Field label="Category"><input className="form-input" value={form.category || ''} onChange={e => set('category', e.target.value)} placeholder="Camping, Build Together, Our Story..." /></Field>
-        <Field label="Emoji"><input className="form-input" value={form.image_emoji} onChange={e => set('image_emoji', e.target.value)} maxLength={4} /></Field>
-        <Field label="Header color">
-          <select className="form-select" value={form.image_bg} onChange={e => set('image_bg', e.target.value)}>
-            <option value="#FFF3DC">Sand</option><option value="#E8F8F0">Mint</option><option value="#E6F1FB">Sky</option><option value="#F0EFFE">Lavender</option><option value="#FEE8E8">Coral</option>
-          </select>
-        </Field>
-      </Row>
+      <Field label="Category"><input className="form-input" value={form.category || ''} onChange={e => set('category', e.target.value)} placeholder="Camping, Build Together, Our Story..." /></Field>
+      <CoverPhotoInput value={form.cover_url} onChange={v => set('cover_url', v)} folder="blog" />
       <Field label="Short summary" hint="Shown on the blog list and in link previews"><textarea className="form-input" rows={2} value={form.excerpt || ''} onChange={e => set('excerpt', e.target.value)} /></Field>
-      <Field label="Post" hint="Leave a blank line between paragraphs. **Bold** for bold. A line starting with - makes a bullet.">
-        <textarea className="form-input" rows={14} value={form.content || ''} onChange={e => set('content', e.target.value)} style={{ fontFamily: 'inherit', lineHeight: 1.6 }} />
-      </Field>
+      <div className="form-group">
+        <label className="form-label">Post</label>
+        <RichEditor value={form.content} onChange={v => set('content', v)} folder="blog" placeholder="Tell the story of the Saturday..." />
+      </div>
       <Row>
         <Field label="Author *"><input className="form-input" value={form.author_name} onChange={e => set('author_name', e.target.value)} /></Field>
         <Field label="Author bio"><input className="form-input" value={form.author_bio || ''} onChange={e => set('author_bio', e.target.value)} /></Field>
@@ -404,7 +381,9 @@ function BlogAdmin({ toast, defaultAuthor }) {
       <button className="btn btn-primary" style={{ marginBottom: 16 }} onClick={() => setEditing({})}>+ New post</button>
       {posts.map(p => (
         <div key={p.id} style={{ ...card, display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
-          <div style={{ width: 44, height: 44, borderRadius: 10, background: p.image_bg, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22 }}>{p.image_emoji}</div>
+          {p.cover_url
+            ? <img src={p.cover_url} alt="" style={{ width: 72, height: 48, objectFit: 'cover', borderRadius: 4 }} />
+            : <div style={{ width: 72, height: 48, borderRadius: 4, background: 'var(--gray)', border: '1px dashed var(--border)', fontSize: 10, color: 'var(--muted)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>No photo</div>}
           <div style={{ flex: 1, minWidth: 200 }}>
             <div style={{ fontWeight: 600, color: 'var(--navy)' }}>{p.title}</div>
             <div style={{ fontSize: 12, color: 'var(--muted)' }}>
@@ -425,11 +404,11 @@ function BlogAdmin({ toast, defaultAuthor }) {
 
 // ---------- Activities ----------
 
-const EMPTY_ACTIVITY = { title: '', category: 'Camping', description: '', difficulty: 'Easy', age_min: 3, age_max: 16, duration: '', cost_estimate: '', overview: '', sectionsText: '' }
+const EMPTY_ACTIVITY = { title: '', category: 'Camping', description: '', difficulty: 'Easy', age_min: 3, age_max: 16, duration: '', cost_estimate: '', cover_url: '', body: '' }
 
 function ActivityEditor({ initial, onClose, onSaved }) {
   const [form, setForm] = useState(initial.id
-    ? { ...initial, overview: initial.content?.overview || '', sectionsText: sectionsToText(initial.content?.sections) }
+    ? { ...initial, body: initial.content?.body_html || sectionsToHtml(initial.content || {}) }
     : EMPTY_ACTIVITY)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -442,7 +421,8 @@ function ActivityEditor({ initial, onClose, onSaved }) {
       title: form.title.trim(), category: form.category, description: form.description?.trim() || null,
       difficulty: form.difficulty || null, age_min: parseInt(form.age_min, 10) || 0, age_max: parseInt(form.age_max, 10) || 18,
       duration: form.duration?.trim() || null, cost_estimate: form.cost_estimate?.trim() || null,
-      content: { overview: form.overview?.trim() || '', sections: textToSections(form.sectionsText || '') }
+      cover_url: form.cover_url || null,
+      content: { body_html: form.body || '' }
     }
     const { error } = initial.id
       ? await supabase.from('activities').update(row).eq('id', initial.id)
@@ -452,7 +432,7 @@ function ActivityEditor({ initial, onClose, onSaved }) {
   }
 
   return (
-    <EditorModal title={initial.id ? 'Edit activity' : 'New activity'} onClose={onClose}>
+    <EditorModal wide title={initial.id ? 'Edit activity' : 'New activity'} onClose={onClose}>
       <Field label="Title *"><input className="form-input" value={form.title} onChange={e => set('title', e.target.value)} /></Field>
       <Row>
         <Field label="Category *"><select className="form-select" value={form.category} onChange={e => set('category', e.target.value)}>{ACTIVITY_CATEGORIES.map(c => <option key={c}>{c}</option>)}</select></Field>
@@ -465,11 +445,11 @@ function ActivityEditor({ initial, onClose, onSaved }) {
         <Field label="Cost"><input className="form-input" value={form.cost_estimate || ''} onChange={e => set('cost_estimate', e.target.value)} placeholder="$15-25" /></Field>
       </Row>
       <Field label="One-line description" hint="Shown on the activity card"><input className="form-input" value={form.description || ''} onChange={e => set('description', e.target.value)} /></Field>
-      <Field label="Overview" hint="The intro paragraph inside the guide"><textarea className="form-input" rows={3} value={form.overview} onChange={e => set('overview', e.target.value)} /></Field>
-      <Field label="Guide sections" hint="Start each section with ## and a title. Put each item on its own line starting with -">
-        <textarea className="form-input" rows={12} value={form.sectionsText} onChange={e => set('sectionsText', e.target.value)}
-          placeholder={'## 🎒 Packing List\n- Tent\n- Headlamps\n\n## 📋 Steps\n- Pick a spot\n- Set up camp'} style={{ fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 13 }} />
-      </Field>
+      <CoverPhotoInput value={form.cover_url} onChange={v => set('cover_url', v)} folder="activities" />
+      <div className="form-group">
+        <label className="form-label">The guide</label>
+        <RichEditor value={form.body} onChange={v => set('body', v)} folder="activities" placeholder="Intro, then sections like Packing List, Steps, Recipes. Add photos of the finished project and a how-to video." />
+      </div>
       <button className="btn btn-primary btn-full btn-lg" onClick={save} disabled={saving}>{saving ? <span className="spinner" /> : 'Save activity'}</button>
       {error && <p className="form-error" style={{ marginTop: 8 }}>{error}</p>}
     </EditorModal>
@@ -498,7 +478,7 @@ function ActivitiesAdmin({ toast }) {
         <div key={a.id} style={{ ...card, display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
           <div style={{ flex: 1, minWidth: 200 }}>
             <div style={{ fontWeight: 600, color: 'var(--navy)' }}>{a.title}</div>
-            <div style={{ fontSize: 12, color: 'var(--muted)' }}>{a.category} · {a.difficulty} · Ages {a.age_min}-{a.age_max} · {(a.content?.sections || []).length} sections</div>
+            <div style={{ fontSize: 12, color: 'var(--muted)' }}>{a.category} · {a.difficulty} · Ages {a.age_min}-{a.age_max} · {a.cover_url ? 'Has cover photo' : 'No cover photo'}</div>
           </div>
           <div style={{ display: 'flex', gap: 6 }}>
             <button className="btn btn-secondary btn-sm" onClick={() => setEditing(a)}>Edit</button>

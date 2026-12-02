@@ -3,7 +3,12 @@ import { Link, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { BLOG_POSTS } from '../data/seedData'
 
-const escapeHtml = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+import { sanitizeHtml, looksLikeHtml, legacyTextToHtml } from '../lib/richText'
+
+function CoverOrFallback({ post, height, fontSize }) {
+  if (post.cover_url) return <img src={post.cover_url} alt="" loading="lazy" style={{ width: '100%', height, objectFit: 'cover', display: 'block' }} />
+  return <div style={{ height, background: post.image_bg || '#FFF3DC', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize }}>{post.image_emoji}</div>
+}
 
 export function BlogIndex() {
   const [posts, setPosts] = useState([])
@@ -42,7 +47,7 @@ export function BlogIndex() {
             <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(300px,1fr))', gap:20}}>
               {filtered.map((post, i) => (
                 <Link key={post.slug || i} to={`/blog/${post.slug}`} style={{textDecoration:'none'}} className="card">
-                  <div style={{height:180, background:post.image_bg || '#FFF3DC', display:'flex', alignItems:'center', justifyContent:'center', fontSize:52}}>{post.image_emoji}</div>
+                  <CoverOrFallback post={post} height={180} fontSize={52} />
                   <div style={{padding:20}}>
                     <div style={{fontSize:10, fontWeight:600, color:'var(--amber)', letterSpacing:1, marginBottom:8}}>{post.category?.toUpperCase()}</div>
                     <div style={{fontSize:16, fontWeight:600, color:'var(--navy)', marginBottom:8, lineHeight:1.4}}>{post.title}</div>
@@ -87,11 +92,11 @@ export function BlogPost() {
       <Link to="/blog" className="btn btn-primary" style={{marginTop:20, display:'inline-flex'}}>← Back to Blog</Link>
     </div>
   )
-  const paragraphs = post.content?.split('\n\n') || []
+  const bodyHtml = sanitizeHtml(looksLikeHtml(post.content) ? post.content : legacyTextToHtml(post.content || ''))
   return (
     <div>
-      <div style={{background:post.image_bg || '#FFF3DC', padding:'clamp(48px,8vw,80px) 1.5rem', textAlign:'center'}}>
-        <div style={{fontSize:64, marginBottom:20}}>{post.image_emoji}</div>
+      <div style={{background: post.cover_url ? 'var(--gray)' : (post.image_bg || '#FFF3DC'), padding:'clamp(48px,8vw,80px) 1.5rem', textAlign:'center'}}>
+        {!post.cover_url && <div style={{fontSize:64, marginBottom:20}}>{post.image_emoji}</div>}
         <div style={{maxWidth:700, margin:'0 auto'}}>
           <span className="badge badge-amber" style={{marginBottom:14, display:'inline-block'}}>{post.category}</span>
           <h1 style={{fontFamily:"'DM Sans', sans-serif", fontSize:'clamp(22px,5vw,36px)', fontWeight:600, color:'var(--navy)', lineHeight:1.3, marginBottom:20}}>{post.title}</h1>
@@ -104,16 +109,8 @@ export function BlogPost() {
         </div>
       </div>
       <div style={{maxWidth:700, margin:'0 auto', padding:'clamp(32px,6vw,60px) 1.5rem'}}>
-        <div style={{fontSize:16, lineHeight:1.85, color:'#333'}}>
-          {paragraphs.map((para, i) => {
-            if (para.startsWith('**') && para.endsWith('**')) return <h3 key={i} style={{fontSize:18, fontWeight:600, color:'var(--navy)', margin:'28px 0 12px'}}>{para.replace(/\*\*/g, '')}</h3>
-            if (para.startsWith('- ')) {
-              const items = para.split('\n').filter(l => l.startsWith('- '))
-              return <ul key={i} style={{margin:'12px 0 16px', paddingLeft:20}}>{items.map((item, j) => <li key={j} style={{marginBottom:6, color:'#444'}}>{item.replace('- ', '')}</li>)}</ul>
-            }
-            return <p key={i} style={{marginBottom:18, color:'#444'}} dangerouslySetInnerHTML={{__html: escapeHtml(para).replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')}}/>
-          })}
-        </div>
+        {post.cover_url && <img src={post.cover_url} alt="" style={{width:'100%', maxHeight:460, objectFit:'cover', borderRadius:4, marginBottom:32, display:'block'}} />}
+        <div className="rich-content" dangerouslySetInnerHTML={{__html: bodyHtml}} />
         <div style={{background:'var(--gray)', borderRadius:14, padding:24, marginTop:40, display:'flex', gap:16, alignItems:'flex-start'}}>
           <div style={{width:48, height:48, background:'var(--navy)', borderRadius:'50%', display:'flex', alignItems:'center', justifyContent:'center', color:'var(--amber)', fontSize:22, flexShrink:0}}>👤</div>
           <div><div style={{fontSize:15, fontWeight:600, color:'var(--navy)', marginBottom:4}}>{post.author_name}</div><div style={{fontSize:13, color:'var(--muted)', lineHeight:1.5}}>{post.author_bio}</div></div>
@@ -127,7 +124,7 @@ export function BlogPost() {
             <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(260px,1fr))', gap:16}}>
               {related.map((rpost, i) => (
                 <Link key={rpost.slug || i} to={`/blog/${rpost.slug}`} style={{textDecoration:'none'}} className="card">
-                  <div style={{height:120, background:rpost.image_bg || '#FFF3DC', display:'flex', alignItems:'center', justifyContent:'center', fontSize:40}}>{rpost.image_emoji}</div>
+                  <CoverOrFallback post={rpost} height={120} fontSize={40} />
                   <div style={{padding:16}}>
                     <div style={{fontSize:10, fontWeight:600, color:'var(--amber)', letterSpacing:1, marginBottom:6}}>{rpost.category?.toUpperCase()}</div>
                     <div style={{fontSize:14, fontWeight:600, color:'var(--navy)', lineHeight:1.4}}>{rpost.title}</div>

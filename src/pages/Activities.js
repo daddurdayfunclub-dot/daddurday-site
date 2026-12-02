@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
 import { ACTIVITIES } from '../data/seedData'
+import { sanitizeHtml } from '../lib/richText'
 
 const CATEGORIES = ['All', 'Camping', 'Building', 'Scavenger Hunt', 'Cooking', 'Art']
 const CAT_META = {
@@ -18,10 +19,11 @@ function ActivityDetail({ activity, onClose, onSave, isSaved }) {
   const sections = activity.content?.sections || []
   return (
     <div className="modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
-      <div className="modal" style={{maxWidth:620}}>
+      <div className="modal" style={{maxWidth: activity.content?.body_html ? 760 : 620}}>
         <button className="modal-close" onClick={onClose} aria-label="Close">✕</button>
-        <div style={{background: CAT_META[activity.category]?.color || '#FFF3DC', borderRadius:12, padding:20, marginBottom:24, textAlign:'center'}}>
-          <div style={{fontSize:48, marginBottom:8}}>{CAT_META[activity.category]?.icon || '🏕️'}</div>
+        {activity.cover_url && <img src={activity.cover_url} alt="" style={{width:'calc(100% + 64px)', margin:'-32px -32px 20px', aspectRatio:'16 / 9', objectFit:'cover', display:'block', borderRadius:'18px 18px 0 0'}} />}
+        <div style={{background: activity.cover_url ? 'transparent' : (CAT_META[activity.category]?.color || '#FFF3DC'), borderRadius:12, padding: activity.cover_url ? '0 0 8px' : 20, marginBottom:24, textAlign:'center'}}>
+          {!activity.cover_url && <div style={{fontSize:48, marginBottom:8}}>{CAT_META[activity.category]?.icon || '🏕️'}</div>}
           <div style={{fontSize:11, fontWeight:600, color:'var(--amber-dark)', letterSpacing:1, marginBottom:6}}>{activity.category?.toUpperCase()}</div>
           <div className="modal-title" style={{marginBottom:6}}>{activity.title}</div>
           <div style={{display:'flex', justifyContent:'center', gap:8, flexWrap:'wrap'}}>
@@ -32,8 +34,9 @@ function ActivityDetail({ activity, onClose, onSave, isSaved }) {
           </div>
         </div>
         <p style={{fontSize:14, color:'var(--muted)', lineHeight:1.6, marginBottom:20}}>{activity.description}</p>
-        {activity.content?.overview && <div style={{background:'var(--gray)', borderRadius:10, padding:'14px 16px', marginBottom:16, fontSize:14, color:'#444', lineHeight:1.6}}>{activity.content.overview}</div>}
-        {sections.map((section, i) => (
+        {activity.content?.body_html && <div className="rich-content" style={{fontSize:16, marginBottom:20}} dangerouslySetInnerHTML={{__html: sanitizeHtml(activity.content.body_html)}} />}
+        {!activity.content?.body_html && activity.content?.overview && <div style={{background:'var(--gray)', borderRadius:10, padding:'14px 16px', marginBottom:16, fontSize:14, color:'#444', lineHeight:1.6}}>{activity.content.overview}</div>}
+        {!activity.content?.body_html && sections.map((section, i) => (
           <div key={i} style={{border:'1px solid var(--border)', borderRadius:10, marginBottom:10, overflow:'hidden'}}>
             <button onClick={() => setOpenSection(openSection === i ? null : i)} style={{width:'100%', padding:'14px 16px', background: openSection === i ? 'var(--navy)' : 'var(--gray)', border:'none', cursor:'pointer', display:'flex', justifyContent:'space-between', alignItems:'center', fontFamily:'inherit'}}>
               <span style={{fontWeight:600, fontSize:14, color: openSection === i ? '#fff' : 'var(--navy)'}}>{section.title}</span>
@@ -139,7 +142,9 @@ export default function Activities({ onSignupClick }) {
                 const isSaved = saved.includes(activity.id)
                 return (
                   <div key={activity.id || i} style={{border:'1px solid var(--border)', borderRadius:14, overflow:'hidden', background:'#fff', display:'flex', flexDirection:'column'}}>
-                    <div style={{height:100, background: CAT_META[activity.category]?.color || '#FFF3DC', display:'flex', alignItems:'center', justifyContent:'center', fontSize:40}}>{CAT_META[activity.category]?.icon || '🏕️'}</div>
+                    {activity.cover_url
+                      ? <img src={activity.cover_url} alt="" loading="lazy" style={{height:140, width:'100%', objectFit:'cover', display:'block'}} />
+                      : <div style={{height:100, background: CAT_META[activity.category]?.color || '#FFF3DC', display:'flex', alignItems:'center', justifyContent:'center', fontSize:40}}>{CAT_META[activity.category]?.icon || '🏕️'}</div>}
                     <div style={{padding:'16px', flex:1, display:'flex', flexDirection:'column'}}>
                       <div style={{fontSize:10, fontWeight:600, color:'var(--amber)', letterSpacing:1, marginBottom:6}}>{activity.category?.toUpperCase()}</div>
                       <div style={{fontSize:15, fontWeight:600, color:'var(--navy)', marginBottom:6, lineHeight:1.3}}>{activity.title}</div>
