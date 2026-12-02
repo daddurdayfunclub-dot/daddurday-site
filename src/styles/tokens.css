@@ -1,0 +1,34 @@
+/* Daddurday Fun Club / Latitude 1.0 — import once at the app root */
+:root {
+  --brand-navy: #0B1F33;
+  --brand-orange: #FF6A00;
+  --brand-sand: #F6F1E8;
+  --brand-slate: #536476;
+  --surface-white: #FFFFFF;
+  --surface-raised: #FFFFFF;
+  --surface-muted: #EAE3D7;
+  --text-primary: var(--brand-navy);
+  --text-secondary: var(--brand-slate);
+  --text-inverse: var(--brand-sand);
+  --accent-text: #A83900;
+  --border-subtle: #D4CDC1;
+  --border-control: #687687;
+  --focus-ring: #0B1F33;
+  --success: #1C694A;
+  --error: #A82A26;
+  --font-display: 'Roboto Condensed', 'Arial Narrow', sans-serif;
+  --font-body: 'Inter', Arial, sans-serif;
+  --fs-h1: 80px; --lh-h1: .98;
+  --fs-h2: 44px; --lh-h2: 1.05;
+  --fs-h3: 28px; --lh-h3: 1.15;
+  --fs-body: 16px; --lh-body: 1.55;
+  --fs-label: 14px; --fs-caption: 13px;
+  --radius: 3px; --space-1:4px; --space-2:8px; --space-3:12px;
+  --space-4:16px; --space-5:24px; --space-6:32px; --space-7:48px;
+  --space-8:64px; --space-9:96px;
+  --content-max: 1280px; --page-gutter: 48px; --header-height: 76px;
+  --tap-min: 44px;
+}
+@media (max-width: 767px) {
+  :root { --fs-h1: 48px; --fs-h2: 34px; --fs-h3: 24px; --page-gutter: 20px; --header-height: 64px; }
+}

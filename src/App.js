@@ -1,5 +1,5 @@
 import { useState, useEffect, lazy, Suspense } from 'react'
-import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { track } from './lib/track'
 import { AuthProvider, useAuth } from './lib/AuthContext'
 import Nav from './components/Nav'
@@ -10,6 +10,7 @@ import Events from './pages/Events'
 import { BlogIndex, BlogPost } from './pages/Blog'
 import Activities from './pages/Activities'
 import About from './pages/About'
+import Tribes from './pages/Tribes'
 import Dashboard from './pages/Dashboard'
 import { CodeOfConduct, Privacy, Terms } from './pages/Legal'
 import './styles/global.css'
@@ -22,7 +23,8 @@ const TITLES = {
   '/events': 'Upcoming Events | Daddurday Fun Club',
   '/activities': 'Activity Guides | Daddurday Fun Club',
   '/blog': 'The Dad Blog | Daddurday Fun Club',
-  '/about': 'About | Daddurday Fun Club',
+  '/our-story': 'Our Story | Daddurday Fun Club',
+  '/tribes': 'Tribes | Daddurday Fun Club',
   '/dashboard': 'My Dashboard | Daddurday Fun Club',
   '/admin': 'Admin | Daddurday Fun Club',
   '/code-of-conduct': 'Code of Conduct | Daddurday Fun Club',
@@ -60,7 +62,9 @@ function AppContent() {
         <Route path="/blog" element={<BlogIndex />} />
         <Route path="/blog/:slug" element={<BlogPost />} />
         <Route path="/activities" element={<Activities onSignupClick={openSignup} />} />
-        <Route path="/about" element={<About onSignupClick={openSignup} />} />
+        <Route path="/our-story" element={<About onSignupClick={openSignup} />} />
+        <Route path="/about" element={<Navigate to="/our-story" replace />} />
+        <Route path="/tribes" element={<Tribes onSignupClick={openSignup} />} />
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/code-of-conduct" element={<CodeOfConduct />} />
         <Route path="/privacy" element={<Privacy />} />
