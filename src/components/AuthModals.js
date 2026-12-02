@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useAuth } from '../lib/AuthContext'
+import { track } from '../lib/track'
 
 export function SignupModal({ onClose, onSwitchToLogin }) {
   const { signUp } = useAuth()
@@ -30,6 +31,7 @@ export function SignupModal({ onClose, onSwitchToLogin }) {
         howHeard: form.howHeard, favoriteActivity: form.favoriteActivity,
         kidsData: form.kids
       })
+      track('signup_submit', { kids: form.kids.length, how_heard: form.howHeard || null })
       if (!result.session) {
         setStep(3)
       } else {
@@ -139,6 +141,7 @@ export function LoginModal({ onClose, onSwitchToSignup }) {
     setLoading(true); setError('')
     try {
       await signIn(form)
+      track('login')
       onClose()
     } catch (e) {
       setError('Invalid email or password. Please try again.')

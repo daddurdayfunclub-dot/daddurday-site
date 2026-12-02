@@ -1,5 +1,6 @@
-import { useState } from 'react'
-import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import { useState, useEffect } from 'react'
+import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom'
+import { track } from './lib/track'
 import { AuthProvider } from './lib/AuthContext'
 import Nav from './components/Nav'
 import Footer from './components/Footer'
@@ -12,14 +13,25 @@ import About from './pages/About'
 import Dashboard from './pages/Dashboard'
 import './styles/global.css'
 
+// On every page change: jump to the top and record a page view.
+function RouteEffects() {
+  const { pathname } = useLocation()
+  useEffect(() => {
+    window.scrollTo(0, 0)
+    track('page_view')
+  }, [pathname])
+  return null
+}
+
 function AppContent() {
   const [showSignup, setShowSignup] = useState(false)
   const [showLogin, setShowLogin] = useState(false)
-  const openSignup = () => { setShowLogin(false); setShowSignup(true) }
+  const openSignup = () => { setShowLogin(false); setShowSignup(true); track('signup_open') }
   const openLogin = () => { setShowSignup(false); setShowLogin(true) }
 
   return (
     <>
+      <RouteEffects />
       <Nav onSignupClick={openSignup} onLoginClick={openLogin} />
       <Routes>
         <Route path="/" element={<Home onSignupClick={openSignup} />} />

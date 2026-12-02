@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
 import { EVENTS } from '../data/seedData'
+import { track } from '../lib/track'
 
 function RSVPModal({ event, onClose, onSuccess }) {
   const { user, member, kids } = useAuth()
@@ -20,6 +21,7 @@ function RSVPModal({ event, onClose, onSuccess }) {
         event_id: event.id, member_id: user.id, adult_count: form.adultCount, kid_count: form.kidCount, kid_ids: form.selectedKids
       })
       if (error) throw error
+      track('rsvp', { event_id: event.id })
       onSuccess()
     } catch (e) {
       setError(e.message.includes('unique') ? "You're already signed up for this event!" : e.message)
