@@ -7,6 +7,8 @@ import { track } from '../lib/track'
 import { decorate, fmt, timeRange, ageRange, duration, downloadIcs, shareEvent, LIVE_TRIBE } from '../lib/events'
 import CategoryIcon from '../components/CategoryIcon'
 import RSVPModal from '../components/RSVPModal'
+import { isAdminLevel, isChief } from '../lib/roles'
+import { ageOf } from '../lib/kids'
 
 const POSTER = {
   Build: 'Build something together.', Play: 'Game on. Together.', Swim: 'Get in the water.', Ride: 'Ride together.',
@@ -25,8 +27,9 @@ function Fact({ icon: Icon, title, sub }) {
 
 export default function EventDetail({ onSignupClick, onLoginClick }) {
   const { id } = useParams()
-  const { user } = useAuth()
+  const { user, member } = useAuth()
   const [ev, setEv] = useState(undefined)
+  const [attendees, setAttendees] = useState(null)
   const [myRsvp, setMyRsvp] = useState(null)
   const [showRsvp, setShowRsvp] = useState(false)
   const [showMap, setShowMap] = useState(false)
@@ -45,6 +48,22 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
     setMyRsvp(data || null)
   }, [id, user])
   useEffect(() => { load() }, [load])
+  // The host (and organizers) see who's coming, including kids' names and ages
+  const canSeeAttendees = !!(ev && user && (ev.created_by === user.id || isAdminLevel(member)))
+  useEffect(() => {
+    if (!canSeeAttendees) { setAttendees(null); return }
+    (async () => {
+      const { data } = await supabase.from('rsvps').select('id, adult_count, kid_count, kid_ids, members(first_name, email)').eq('event_id', id)
+      const ids = (data || []).flatMap(r => r.kid_ids || [])
+      const { data: kids } = ids.length ? await supabase.from('kids').select('id, name, birth_year, birth_month, age').in('id', ids) : { data: [] }
+      const byId = Object.fromEntries((kids || []).map(k => [k.id, k]))
+      setAttendees((data || []).map(r => ({ ...r, kids: (r.kid_ids || []).map(k => byId[k]).filter(Boolean) })))
+    })()
+  }, [canSeeAttendees, id, ev?.families])
+  async function review(status) {
+    const { error } = await supabase.from('events').update({ approval_status: status, reviewed_by: user.id, reviewed_at: new Date().toISOString() }).eq('id', id)
+    if (error) flash(error.message); else { flash(status === 'approved' ? 'Approved. It is live.' : 'Declined.'); load() }
+  }
   useEffect(() => { loadMine() }, [loadMine])
   useEffect(() => { if (ev) document.title = `${ev.title} | Daddurday Fun Club` }, [ev])
 
@@ -72,7 +91,9 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
   const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([ev.location, ev.address].filter(Boolean).join(', '))}`
   const mapEmbed = `https://www.google.com/maps?q=${encodeURIComponent([ev.location, ev.address].filter(Boolean).join(', '))}&output=embed`
 
-  const primary = ev.isPast
+  const primary = ev.approval_status !== 'approved'
+    ? <button className="btn btn-full" disabled>RSVPs open after approval</button>
+    : ev.isPast
     ? <button className="btn btn-full" disabled>This event has happened</button>
     : myRsvp
       ? <div className="btn btn-full" style={{ background: 'var(--green-bg)', color: 'var(--success)', cursor: 'default' }}><Check size={18} strokeWidth={2.5} /> You're going</div>
@@ -90,6 +111,22 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
             <ArrowLeft size={18} strokeWidth={2} /> All events
           </Link>
 
+          {ev.approval_status === 'pending' && (
+            <div role="status" style={{ background: 'var(--surface-white)', border: '1px solid var(--brand-navy)', borderLeft: '4px solid var(--brand-orange)', padding: 16, marginBottom: 20 }}>
+              <strong>Waiting for approval.</strong> Only the host and club organizers can see this page. It goes live, and RSVPs open, once it's approved.
+              {(isAdminLevel(member) || isChief(member)) && (
+                <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+                  <button className="btn btn-primary btn-sm" onClick={() => review('approved')}>Approve and publish</button>
+                  <button className="btn btn-secondary btn-sm" onClick={() => review('declined')}>Decline</button>
+                </div>
+              )}
+            </div>
+          )}
+          {ev.approval_status === 'declined' && (
+            <div role="status" style={{ background: 'var(--red-bg)', color: 'var(--error)', padding: 16, marginBottom: 20, fontWeight: 600 }}>
+              This event wasn't approved. Questions? Email daddurdayfunclub@gmail.com.
+            </div>
+          )}
           {ev.cover_url ? (
             <img src={ev.cover_url} alt="" style={{ width: '100%', aspectRatio: '16 / 7', objectFit: 'cover', display: 'block', borderRadius: 'var(--radius)' }} />
           ) : (
@@ -178,6 +215,19 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
               ? <div style={{ fontWeight: 700 }}>{ev.families} famil{ev.families === 1 ? 'y' : 'ies'}{ev.kids > 0 ? ` + ${ev.kids} kid${ev.kids === 1 ? '' : 's'}` : ''}</div>
               : <div style={{ color: 'var(--brand-slate)' }}>Be the first family in.</div>}
           </div>
+          {attendees && (
+            <div style={{ borderTop: '1px solid var(--border-subtle)', marginTop: 20, paddingTop: 20 }}>
+              <div className="eyebrow" style={{ marginBottom: 8 }}>Host view · only you see this</div>
+              {attendees.length === 0 ? <div style={{ fontSize: 14, color: 'var(--brand-slate)' }}>No RSVPs yet. Share the link to get families in.</div>
+                : attendees.map(a => (
+                  <div key={a.id} style={{ padding: '10px 0', borderBottom: '1px solid var(--border-subtle)', fontSize: 14 }}>
+                    <div style={{ fontWeight: 700 }}>{a.members?.first_name || 'Member'}</div>
+                    <div style={{ color: 'var(--brand-slate)' }}>{a.adult_count || 1} adult{(a.adult_count || 1) > 1 ? 's' : ''}{a.kids.length ? ` · ${a.kids.map(k => `${k.name || 'Kid'} (${ageOf(k) ?? '?'})`).join(', ')}` : a.kid_count ? ` · ${a.kid_count} kid${a.kid_count > 1 ? 's' : ''}` : ''}</div>
+                  </div>
+                ))}
+              {attendees.length > 0 && <button className="link-btn" style={{ minHeight: 44 }} onClick={async () => { try { await navigator.clipboard.writeText(attendees.map(a => a.members?.email).filter(Boolean).join(', ')); flash('Emails copied') } catch {} }}>Copy attendee emails</button>}
+            </div>
+          )}
           <a href={`mailto:daddurdayfunclub@gmail.com?subject=${encodeURIComponent(`Report event: ${ev.title}`)}&body=${encodeURIComponent(`Event: ${window.location.href}\n\nWhat happened:`)}`}
             className="link-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44, marginTop: 16 }}>
             <Flag size={18} strokeWidth={1.75} /> Report event
@@ -185,7 +235,7 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
         </aside>
       </div>
 
-      {!ev.isPast && !myRsvp && !ev.isFull && (
+      {ev.approval_status === 'approved' && !ev.isPast && !myRsvp && !ev.isFull && (
         <div className="event-mobile-bar">
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontWeight: 700, fontSize: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{fmt.long(ev.event_date)} · {fmt.time(ev.event_date)}</div>

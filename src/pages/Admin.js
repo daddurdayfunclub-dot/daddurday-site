@@ -245,12 +245,16 @@ function EventsAdmin({ toast }) {
   const [editing, setEditing] = useState(null)
   const [viewing, setViewing] = useState(null)
   const [showPast, setShowPast] = useState(false)
+  const [pending, setPending] = useState([])
 
   const load = useCallback(async () => {
-    let q = supabase.from('events').select('*').order('event_date', { ascending: true })
+    let q = supabase.from('events').select('*').neq('approval_status', 'pending').order('event_date', { ascending: true })
     if (!isAdminLevel(me)) q = q.eq('created_by', me.id)
     const { data } = await q
     setEvents(data || [])
+    // Member-proposed events waiting for an OK (admins and chiefs review)
+    const { data: p } = await supabase.from('events').select('*').eq('approval_status', 'pending').order('created_at', { ascending: true })
+    setPending((p || []).filter(e => isAdminLevel(me) || isChief(me) || e.created_by === me.id))
     const { data: r } = await supabase.from('rsvps').select('event_id, kid_count, kid_ids')
     const c = {}
     ;(r || []).forEach(x => {
@@ -266,6 +270,10 @@ function EventsAdmin({ toast }) {
     const { error } = await supabase.from('events').update({ is_active: !ev.is_active }).eq('id', ev.id)
     if (!error) { toast(ev.is_active ? 'Event hidden from the website' : 'Event is live on the website'); load() }
   }
+  async function review(ev, status) {
+    const { error } = await supabase.from('events').update({ approval_status: status, reviewed_by: me.id, reviewed_at: new Date().toISOString() }).eq('id', ev.id)
+    if (error) toast(error.message, 'error'); else { toast(status === 'approved' ? 'Approved. It is live.' : 'Declined'); load() }
+  }
   async function remove(ev) {
     const { error } = await supabase.from('events').delete().eq('id', ev.id)
     if (error) toast(error.message, 'error'); else { toast('Event deleted'); load() }
@@ -279,6 +287,25 @@ function EventsAdmin({ toast }) {
 
   return (
     <div>
+      {pending.length > 0 && (
+        <div style={{ ...card, borderLeft: '4px solid var(--brand-orange)', padding: 20, marginBottom: 24 }}>
+          <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 4 }}>Waiting for approval ({pending.length})</div>
+          <div style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 12 }}>Proposed by members. Approving publishes the event and opens RSVPs.</div>
+          {pending.map(ev => (
+            <div key={ev.id} style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', padding: '12px 0', borderTop: '1px solid var(--border)' }}>
+              <div style={{ flex: 1, minWidth: 200 }}>
+                <div style={{ fontWeight: 600 }}>{ev.title}</div>
+                <div style={{ fontSize: 12, color: 'var(--muted)' }}>{ev.category} · {fmtDate(ev.event_date)} · {ev.location}</div>
+              </div>
+              <Link to={`/events/${ev.id}`} className="btn btn-secondary btn-sm">View</Link>
+              {(isAdminLevel(me) || isChief(me)) && <>
+                <button className="btn btn-primary btn-sm" onClick={() => review(ev, 'approved')}>Approve</button>
+                <button className="btn btn-secondary btn-sm" onClick={() => review(ev, 'declined')}>Decline</button>
+              </>}
+            </div>
+          ))}
+        </div>
+      )}
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 16 }}>
         <button className="btn btn-primary" onClick={() => setEditing({})}>+ New event</button>
         <div style={{ flex: 1 }} />

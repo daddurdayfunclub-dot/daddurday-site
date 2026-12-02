@@ -74,15 +74,19 @@ export default function Home({ onSignupClick }) {
               : events.length === 0 ? (
                 <div style={{ padding: '32px 0', borderTop: '1px solid var(--border-subtle)', borderBottom: '1px solid var(--border-subtle)' }}>
                   <p style={{ fontSize: 17, fontWeight: 600, marginBottom: 6 }}>Nothing scheduled near you yet.</p>
-                  <p style={{ color: 'var(--brand-slate)', marginBottom: 16 }}>Browse the activity library for a plan you can do this Saturday.</p>
-                  <Link to="/activities" className="btn btn-secondary btn-sm">Activity library</Link>
+                  <p style={{ color: 'var(--brand-slate)', marginBottom: 16 }}>Be the first. Any member can host a meetup.</p>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <Link to="/events/new" className="btn btn-primary btn-sm">Host an event</Link>
+                    <Link to="/activities" className="btn btn-secondary btn-sm">Activity library</Link>
+                  </div>
                 </div>
               ) : (
                 <div className="event-list">{events.map(ev => <EventRow key={ev.id} ev={ev} going={mine.includes(ev.id)} />)}</div>
               )}
-            <Link to="/events" className="link-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: 20, minHeight: 44 }}>
-              View all events <ArrowRight size={18} strokeWidth={2} />
-            </Link>
+            <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', marginTop: 20 }}>
+              <Link to="/events" className="link-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44 }}>View all events <ArrowRight size={18} strokeWidth={2} /></Link>
+              <Link to="/events/new" className="link-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44 }}>Host your own <ArrowRight size={18} strokeWidth={2} /></Link>
+            </div>
           </div>
         </section>
 
@@ -121,6 +125,14 @@ export default function Home({ onSignupClick }) {
                     </div>
                   </Link>
                 ))}
+                <Link to="/tribes" className="tribe-card" style={{ background: 'var(--brand-navy)', color: 'var(--brand-sand)', textDecoration: 'none' }}>
+                  <div style={{ width: 56, height: 56, border: '2px dashed var(--brand-orange)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, fontSize: 28, color: 'var(--brand-orange)', fontWeight: 700 }}>+</div>
+                  <div>
+                    <div className="eyebrow eyebrow-dark">Your city?</div>
+                    <div className="display" style={{ fontSize: 26, textTransform: 'none', letterSpacing: '-0.02em', marginTop: 2 }}>Start a tribe</div>
+                    <div style={{ fontSize: 14, color: 'rgba(246,241,232,0.8)' }}>It takes one dad.</div>
+                  </div>
+                </Link>
               </div>
             </div>
           </section>

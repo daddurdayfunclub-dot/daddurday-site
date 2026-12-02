@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, Plus } from 'lucide-react'
 import { TRIBES } from '../lib/events'
 import mark from '../brand/mark-primary.svg'
 
@@ -29,15 +29,24 @@ export default function Tribes({ onSignupClick }) {
                 </div>
               </div>
             ))}
+            <a href="mailto:daddurdayfunclub@gmail.com?subject=Start%20a%20tribe&body=City%3A%0AI%27d%20like%20to%20lead%20it%20as%20chief%3A%20yes%2Fno%0A" className="tribe-card"
+              style={{ background: 'var(--brand-navy)', color: 'var(--brand-sand)', textDecoration: 'none', borderTopColor: 'var(--brand-orange)' }}>
+              <div style={{ width: 56, height: 56, border: '2px dashed var(--brand-orange)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Plus size={28} strokeWidth={2} color="var(--brand-orange)" /></div>
+              <div>
+                <div className="eyebrow eyebrow-dark">Your city?</div>
+                <div className="display" style={{ fontSize: 26, textTransform: 'none', letterSpacing: '-0.02em', marginTop: 2 }}>Start a tribe</div>
+                <div style={{ fontSize: 14, color: 'rgba(246,241,232,0.8)' }}>Bring Daddurday to your town, or lead it as chief.</div>
+              </div>
+            </a>
           </div>
         </div>
       </section>
       <section className="section section-dark">
         <div className="section-inner" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 24, flexWrap: 'wrap' }}>
           <div>
-            <div className="eyebrow eyebrow-dark">Start a tribe</div>
-            <h2 className="section-title section-title-white" style={{ marginTop: 8, marginBottom: 6 }}>Don't see your city?</h2>
-            <p style={{ color: 'rgba(246,241,232,0.85)', maxWidth: 520 }}>Tell us where you are. If you'd like to lead a tribe as its chief, say so.</p>
+            <div className="eyebrow eyebrow-dark">How tribes start</div>
+            <h2 className="section-title section-title-white" style={{ marginTop: 8, marginBottom: 6 }}>It takes one dad.</h2>
+            <p style={{ color: 'rgba(246,241,232,0.85)', maxWidth: 560 }}>One dad hosts a Saturday, a few families show up, and a tribe starts. Tell us your city and we'll help you get the first one on the calendar.</p>
           </div>
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
             <a className="btn btn-primary" href="mailto:daddurdayfunclub@gmail.com?subject=Start%20a%20tribe">Start a tribe <ArrowRight size={18} strokeWidth={2} /></a>

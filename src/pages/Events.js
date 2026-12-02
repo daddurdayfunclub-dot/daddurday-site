@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { MapPin } from 'lucide-react'
+import { MapPin, Plus } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
 import { CATEGORY_LIST } from '../lib/categories'
@@ -47,7 +47,10 @@ export default function Events() {
         <div className="section-inner">
           <div className="eyebrow slash-eyebrow">{LIVE_TRIBE} tribe</div>
           <h1 className="display" style={{ fontSize: 'var(--fs-h1)', lineHeight: 'var(--lh-h1)', margin: '12px 0 12px' }}>Events.</h1>
-          <p style={{ fontSize: 19, color: 'var(--brand-slate)', maxWidth: 560 }}>Real meetups for dads and kids. Pick a Saturday, bring the crew.</p>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' }}>
+            <p style={{ fontSize: 19, color: 'var(--brand-slate)', maxWidth: 560 }}>Real meetups for dads and kids. Pick a Saturday, bring the crew, or host your own.</p>
+            <Link to={`/events/new${category !== 'All' ? `?category=${category}` : ''}`} className="btn btn-primary"><Plus size={18} strokeWidth={2} /> Host an event</Link>
+          </div>
         </div>
       </section>
       <section className="section" style={{ paddingTop: 0 }}>
@@ -66,8 +69,11 @@ export default function Events() {
             : filtered.length === 0 ? (
               <div style={{ padding: '40px 0', borderTop: '1px solid var(--border-subtle)' }}>
                 <p style={{ fontSize: 17, fontWeight: 600, marginBottom: 6 }}>{category === 'All' ? 'Nothing scheduled near you yet.' : `No ${category} events scheduled yet.`}</p>
-                <p style={{ color: 'var(--brand-slate)', marginBottom: 16 }}>Try another activity, or grab a plan from the activity library.</p>
-                <Link to={`/activities${category !== 'All' ? `?category=${category}` : ''}`} className="btn btn-secondary btn-sm">Activity library</Link>
+                <p style={{ color: 'var(--brand-slate)', marginBottom: 16 }}>{category === 'All' ? 'Be the first. Any member can host a meetup.' : `Be the first. Any member can host a ${category.toLowerCase()} meetup.`}</p>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <Link to={`/events/new${category !== 'All' ? `?category=${category}` : ''}`} className="btn btn-primary btn-sm"><Plus size={18} strokeWidth={2} /> Host one</Link>
+                  <Link to={`/activities${category !== 'All' ? `?category=${category}` : ''}`} className="btn btn-secondary btn-sm">Get ideas from the activity library</Link>
+                </div>
               </div>
             ) : groups.map(g => (
               <div key={g.key} style={{ marginBottom: 32 }}>
