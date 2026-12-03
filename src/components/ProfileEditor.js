@@ -96,7 +96,7 @@ function KidRow({ kid, onSaved, onDeleted }) {
 export default function ProfileEditor() {
   const { user, member, kids, refreshMemberData, deleteAccount } = useAuth()
   const navigate = useNavigate()
-  const [form, setForm] = useState({ first_name: member?.first_name || '', city: member?.city || '', favorite_activity: member?.favorite_activity || '', bio: member?.bio || '' })
+  const [form, setForm] = useState({ first_name: member?.first_name || '', city: member?.city || '', favorite_activity: member?.favorite_activity || '', bio: member?.bio || '', email_alerts: member?.email_alerts !== false })
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
   const [adding, setAdding] = useState(false)
@@ -111,6 +111,7 @@ export default function ProfileEditor() {
       first_name: form.first_name.trim().slice(0, 60),
       city: form.city.trim().slice(0, 80),
       favorite_activity: form.favorite_activity.trim().slice(0, 120) || null,
+      email_alerts: form.email_alerts,
       ...(['chief', 'owner'].includes(member?.role) ? { bio: form.bio.trim().slice(0, 500) || null } : {})
     }).eq('id', user.id)
     setSaving(false)
@@ -142,6 +143,11 @@ export default function ProfileEditor() {
           <div className="form-group"><label className="form-label">Leader bio</label>
             <textarea className="form-input" rows={3} maxLength={500} value={form.bio} onChange={e => setForm(f => ({ ...f, bio: e.target.value }))} placeholder="Shown on your tribe page. Who you are, your kids' ages, your favorite Saturday." /></div>
         )}
+        <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', minHeight: 44, cursor: 'pointer', marginBottom: 16, fontSize: 15 }}>
+          <input type="checkbox" checked={form.email_alerts} onChange={e => setForm(f => ({ ...f, email_alerts: e.target.checked }))} style={{ width: 20, height: 20, marginTop: 2, accentColor: 'var(--brand-navy)', flexShrink: 0 }} />
+          <span>Email me when families RSVP to events I host{['chief', 'admin', 'owner'].includes(member?.role) ? ', and organizer alerts (new members, events to review, move requests)' : ''}.
+            <span style={{ display: 'block', fontSize: 14, color: 'var(--brand-slate)' }}>RSVP confirmations, reminders and event changes always come through.</span></span>
+        </label>
         <div className="form-group"><label className="form-label">Home tribe</label>
           <div style={{ fontSize: 15, padding: '4px 0' }}>{member?.tribe ? <a href={`/tribes/${member.tribe.slug}`} style={{ color: 'var(--accent-text)', fontWeight: 600 }}>{member.tribe.name}</a> : <a href="/tribes" style={{ color: 'var(--accent-text)' }}>None yet. Pick one</a>}<div style={{ color: 'var(--brand-slate)', fontSize: 14, marginTop: 2 }}>Moving? Open the other tribe's page and tap "Ask to move here."</div></div></div>
         <div className="form-group"><label className="form-label">Email</label>

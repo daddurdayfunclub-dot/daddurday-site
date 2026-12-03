@@ -10,6 +10,7 @@ import Events from './pages/Events'
 import EventDetail from './pages/EventDetail'
 import HostEvent from './pages/HostEvent'
 import { BlogIndex, BlogPost, BlogRedirect } from './pages/Blog'
+import Contact from './pages/Contact'
 import Activities from './pages/Activities'
 import ActivityGuide from './pages/ActivityGuide'
 import About from './pages/About'
@@ -28,6 +29,7 @@ const TITLES = {
   '/events/new': 'Host an Event | Daddurday Fun Club',
   '/activities': 'Activity Guides | Daddurday Fun Club',
   '/journal': 'Journal | Daddurday Fun Club',
+  '/contact': 'Contact | Daddurday Fun Club',
   '/our-story': 'Our Story | Daddurday Fun Club',
   '/tribes': 'Tribes | Daddurday Fun Club',
   '/dashboard': 'My Dashboard | Daddurday Fun Club',
@@ -66,6 +68,7 @@ function AppContent() {
         <Route path="/events" element={<Events onSignupClick={openSignup} />} />
         <Route path="/events/new" element={<HostEvent onSignupClick={openSignup} onLoginClick={openLogin} />} />
         <Route path="/events/:id" element={<EventDetail onSignupClick={openSignup} onLoginClick={openLogin} />} />
+        <Route path="/contact" element={<Contact />} />
         <Route path="/journal" element={<BlogIndex />} />
         <Route path="/journal/:slug" element={<BlogPost />} />
         <Route path="/blog" element={<BlogRedirect />} />
