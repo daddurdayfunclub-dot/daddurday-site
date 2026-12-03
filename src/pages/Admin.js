@@ -14,6 +14,7 @@ import { ROLES, ROLE_INFO, roleOf, isOwner, isAdminLevel, isChief, isStaff } fro
 import RichEditor from '../components/RichEditor'
 import CoverPhotoInput from '../components/CoverPhotoInput'
 import CostField, { costFromEvent, costError } from '../components/CostField'
+import PlaceInput from '../components/PlaceInput'
 import { priceText } from '../lib/events'
 import { looksLikeHtml, legacyTextToHtml, sectionsToHtml } from '../lib/richText'
 import { CategoryTile } from '../components/CategoryIcon'
@@ -122,7 +123,7 @@ const pill = active => ({ background: active ? 'var(--brand-navy)' : 'transparen
 
 const EMPTY_EVENT = {
   title: '', category: 'Explore', event_date: '', location: '', address: '', description: '',
-  max_spots: '', age_min: 0, age_max: 18, image_emoji: '🏕️', is_active: true, end_time: '', tribe_id: '', cost: { paid: false, amount: '', per: 'family' }
+  max_spots: '', age_min: 0, age_max: 18, image_emoji: '🏕️', is_active: true, end_time: '', tribe_id: '', capacity_unit: 'families', cost: { paid: false, amount: '', per: 'family' }
 }
 
 function EventEditor({ initial, onClose, onSaved }) {
@@ -157,6 +158,8 @@ function EventEditor({ initial, onClose, onSaved }) {
       address: form.address?.trim() || null,
       description: form.description?.trim() || null,
       max_spots: form.max_spots === '' ? null : parseInt(form.max_spots, 10),
+      capacity_unit: form.capacity_unit === 'kids' ? 'kids' : 'families',
+      place_id: form.place_id || null,
       age_min: parseInt(form.age_min, 10) || 0,
       age_max: parseInt(form.age_max, 10) || 18,
       image_emoji: form.image_emoji || '🏕️',
@@ -197,12 +200,27 @@ function EventEditor({ initial, onClose, onSaved }) {
         </Field>
       </Row>
       <CostField id="admin-cost" value={form.cost} onChange={v => set('cost', v)} />
-      <Field label="Location name *" hint="Short name shown on the event card"><input className="form-input" value={form.location} onChange={e => set('location', e.target.value)} placeholder="Doheny State Beach" /></Field>
-      <Field label="Street address" hint="Used for the map and directions"><input className="form-input" value={form.address || ''} onChange={e => set('address', e.target.value)} placeholder="25300 Dana Point Harbor Dr, Dana Point, CA 92629" /></Field>
+      <Field label="Location name *" hint="Short name shown on the event card. Start typing to pick a real place.">
+        <PlaceInput id="admin-loc" maxLength={120} value={form.location} placeholder="Doheny State Beach" onChange={v => set('location', v)}
+          onPick={p => setForm(f => ({ ...f, location: p.name.slice(0, 120), address: p.address, place_id: p.placeId }))} />
+      </Field>
+      <Field label="Street address" hint={form.place_id ? '✓ Verified address. Used for the map and directions.' : 'Used for the map and directions'}>
+        <PlaceInput id="admin-addr" value={form.address || ''} placeholder="25300 Dana Point Harbor Dr, Dana Point, CA 92629"
+          onChange={v => setForm(f => ({ ...f, address: v, place_id: null }))}
+          onPick={p => setForm(f => ({ ...f, address: p.address, place_id: p.placeId, location: f.location || p.name.slice(0, 120) }))} />
+      </Field>
       <CoverPhotoInput value={form.cover_url || ''} onChange={v => set('cover_url', v)} folder="events" />
       <Field label="Description"><textarea className="form-input" rows={5} value={form.description || ''} onChange={e => set('description', e.target.value)} placeholder="What we're doing, what to bring, where to meet" /></Field>
       <Row>
-        <Field label="Max spots" hint="Families. Blank = no limit"><input className="form-input" type="number" min="1" value={form.max_spots} onChange={e => set('max_spots', e.target.value)} /></Field>
+        <Field label="Limit" hint="Blank = no limit">
+          <div style={{ display: 'flex', gap: 6 }}>
+            <input className="form-input" type="number" min="1" style={{ flex: '0 0 84px' }} value={form.max_spots} onChange={e => set('max_spots', e.target.value)} aria-label="Limit" />
+            <select className="form-select" value={form.capacity_unit || 'families'} onChange={e => set('capacity_unit', e.target.value)} aria-label="Limit counts">
+              <option value="families">families</option>
+              <option value="kids">kids</option>
+            </select>
+          </div>
+        </Field>
         <Field label="Kids' ages from"><input className="form-input" type="number" min="0" max="18" value={form.age_min} onChange={e => set('age_min', e.target.value)} /></Field>
         <Field label="to"><input className="form-input" type="number" min="0" max="18" value={form.age_max} onChange={e => set('age_max', e.target.value)} /></Field>
       </Row>
@@ -377,7 +395,7 @@ function EventsAdmin({ toast }) {
               </div>
               <div style={{ fontSize: 12, color: 'var(--muted)' }}>{fmtDate(ev.event_date)} · {ev.location}</div>
               <div style={{ fontSize: 12, color: 'var(--green)', fontWeight: 600, marginTop: 2 }}>
-                {c.families} famil{c.families === 1 ? 'y' : 'ies'}{ev.max_spots ? ` of ${ev.max_spots}` : ''} · {c.kids} kid{c.kids !== 1 ? 's' : ''}
+                {c.families} famil{c.families === 1 ? 'y' : 'ies'}{ev.max_spots && ev.capacity_unit !== 'kids' ? ` of ${ev.max_spots}` : ''} · {c.kids} kid{c.kids !== 1 ? 's' : ''}{ev.max_spots && ev.capacity_unit === 'kids' ? ` of ${ev.max_spots}` : ''}
               </div>
             </div>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>

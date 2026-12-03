@@ -7,7 +7,7 @@ import { fmt, ageRange } from '../lib/events'
 
 export default function EventRow({ ev, going, badges = [] }) {
   const past = new Date(ev.end_date || ev.event_date) < new Date()
-  const status = past ? null : ev.isFull ? 'Full' : (ev.spotsLeft !== null && ev.spotsLeft <= 3 ? `${ev.spotsLeft} left` : null)
+  const status = past ? null : ev.isFull ? 'Full' : (ev.spotsLeft !== null && ev.spotsLeft <= 3 ? `${ev.spotsLeft} ${ev.capacity_unit === 'kids' ? 'kid spot' + (ev.spotsLeft === 1 ? '' : 's') + ' ' : ''}left` : null)
   return (
     <Link to={`/events/${ev.id}`} className="event-row">
       <div className="event-row-date" aria-hidden="true">

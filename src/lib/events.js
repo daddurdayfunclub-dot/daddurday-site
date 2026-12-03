@@ -58,9 +58,13 @@ export async function loadEvents({ upcoming = true, tribeId = null } = {}) {
 export function decorate(ev, count, host) {
   const families = Number(count?.families || 0)
   const kids = Number(count?.kids || 0)
-  const spotsLeft = ev.max_spots ? Math.max(ev.max_spots - families, 0) : null
-  return { ...ev, families, kids, spotsLeft, isFull: spotsLeft === 0, isPast: new Date(ev.event_date) < new Date(), host }
+  const used = ev.capacity_unit === 'kids' ? kids : families
+  const spotsLeft = ev.max_spots ? Math.max(ev.max_spots - used, 0) : null
+  return { ...ev, families, kids, used, spotsLeft, isFull: spotsLeft === 0, isPast: new Date(ev.event_date) < new Date(), host }
 }
+
+// "3 spots left" (families) or "3 kid spots left"
+export const spotsLabel = (ev, n = ev.spotsLeft) => `${n} ${ev.capacity_unit === 'kids' ? 'kid ' : ''}spot${n === 1 ? '' : 's'} left`
 
 // .ics calendar file with real start/end in UTC and the visible venue
 export function downloadIcs(ev) {
