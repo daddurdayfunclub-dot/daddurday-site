@@ -96,7 +96,7 @@ function KidRow({ kid, onSaved, onDeleted }) {
 export default function ProfileEditor() {
   const { user, member, kids, refreshMemberData, deleteAccount } = useAuth()
   const navigate = useNavigate()
-  const [form, setForm] = useState({ first_name: member?.first_name || '', city: member?.city || '', favorite_activity: member?.favorite_activity || '', bio: member?.bio || '', email_alerts: member?.email_alerts !== false, weekly_digest: member?.weekly_digest !== false })
+  const [form, setForm] = useState({ first_name: member?.first_name || '', city: member?.city || '', favorite_activity: member?.favorite_activity || '', bio: member?.bio || '', email_alerts: member?.email_alerts !== false, weekly_digest: member?.weekly_digest !== false, show_profile: member?.show_profile !== false })
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
   const [adding, setAdding] = useState(false)
@@ -113,7 +113,8 @@ export default function ProfileEditor() {
       favorite_activity: form.favorite_activity.trim().slice(0, 120) || null,
       email_alerts: form.email_alerts,
       weekly_digest: form.weekly_digest,
-      ...(['chief', 'owner'].includes(member?.role) ? { bio: form.bio.trim().slice(0, 500) || null } : {})
+      bio: form.bio.trim().slice(0, 500) || null,
+      show_profile: form.show_profile
     }).eq('id', user.id)
     setSaving(false)
     if (error) setMsg(error.message)
@@ -133,17 +134,23 @@ export default function ProfileEditor() {
   return (
     <div style={{ maxWidth: 640 }}>
       <div className="panel">
-        <div className="panel-title" style={{ marginBottom: 16 }}>Your profile</div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+          <div className="panel-title">Your profile</div>
+          {user && <a href={`/members/${user.id}`} style={{ color: 'var(--accent-text)', fontWeight: 600, fontSize: 14 }}>See how others see you</a>}
+        </div>
         <div className="form-group"><label className="form-label">First name</label>
           <input className="form-input" maxLength={60} value={form.first_name} onChange={e => setForm(f => ({ ...f, first_name: e.target.value }))} /></div>
         <div className="form-group"><label className="form-label">City / neighborhood</label>
           <input className="form-input" maxLength={80} value={form.city} onChange={e => setForm(f => ({ ...f, city: e.target.value }))} /></div>
         <div className="form-group"><label className="form-label">Favorite thing to do together</label>
           <input className="form-input" maxLength={120} value={form.favorite_activity} onChange={e => setForm(f => ({ ...f, favorite_activity: e.target.value }))} /></div>
-        {['chief', 'owner'].includes(member?.role) && (
-          <div className="form-group"><label className="form-label">Leader bio</label>
-            <textarea className="form-input" rows={3} maxLength={500} value={form.bio} onChange={e => setForm(f => ({ ...f, bio: e.target.value }))} placeholder="Shown on your tribe page. Who you are, your kids' ages, your favorite Saturday." /></div>
-        )}
+        <div className="form-group"><label className="form-label" htmlFor="pe-bio">About you</label>
+          <textarea id="pe-bio" className="form-input" rows={3} maxLength={500} value={form.bio} onChange={e => setForm(f => ({ ...f, bio: e.target.value }))}
+            placeholder={['chief', 'owner'].includes(member?.role) ? "Shown on your profile and your tribe page. Who you are, your favorite Saturday." : "A line or two other dads will see. What you do, what your crew is into."} /></div>
+        <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', minHeight: 44, cursor: 'pointer', marginBottom: 16, fontSize: 15 }}>
+          <input type="checkbox" checked={form.show_profile} onChange={e => setForm(f => ({ ...f, show_profile: e.target.checked }))} style={{ width: 20, height: 20, marginTop: 2, accentColor: 'var(--brand-navy)', flexShrink: 0 }} />
+          <span>Show my profile to other members.<span style={{ display: 'block', fontSize: 14, color: 'var(--brand-slate)' }}>Members see your first name and last initial, tribe, kids' ages (never names) and Saturdays. Off: you show as "A family" on who's-going lists.</span></span>
+        </label>
         <div className="form-label" style={{ marginBottom: 8 }}>Email</div>
         <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', minHeight: 44, cursor: 'pointer', marginBottom: 8, fontSize: 15 }}>
           <input type="checkbox" checked={form.weekly_digest} onChange={e => setForm(f => ({ ...f, weekly_digest: e.target.checked }))} style={{ width: 20, height: 20, marginTop: 2, accentColor: 'var(--brand-navy)', flexShrink: 0 }} />

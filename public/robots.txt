@@ -1,5 +1,6 @@
 User-agent: *
 Disallow: /admin
 Disallow: /dashboard
+Disallow: /members
 
 Sitemap: https://daddurday.com/sitemap.xml

@@ -27,6 +27,7 @@ const TABS = [
   { id: 'members', label: 'Members', staff: false },
   { id: 'stats', label: 'Stats', staff: false },
   { id: 'emails', label: 'Inbox & emails', staff: false },
+  { id: 'settings', label: 'Settings', staff: false },
 ]
 
 // ---------- small helpers ----------
@@ -824,7 +825,7 @@ function MembersAdmin({ toast }) {
       {list.map(r => (
         <div key={r.id} style={{ ...card, display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
           <div style={{ flex: 1, minWidth: 220 }}>
-            <div style={{ fontWeight: 600, color: 'var(--navy)' }}>{r.first_name}{r.id === me.id ? ' (you)' : ''}</div>
+            <div style={{ fontWeight: 600, color: 'var(--navy)' }}><Link to={`/members/${r.id}`} style={{ color: 'inherit' }}>{r.first_name}</Link>{r.id === me.id ? ' (you)' : ''}</div>
             <div style={{ fontSize: 12, color: 'var(--muted)' }}>{r.tribe?.name || 'No tribe'} · {r.email} · {r.city} · {r.kids?.length || 0} kid{(r.kids?.length || 0) === 1 ? '' : 's'} · joined {fmtDate(r.created_at, false)}</div>
             {att[r.id] && (Number(att[r.id].attended) > 0 || Number(att[r.id].no_shows) > 0) && (
               <div style={{ fontSize: 12, marginTop: 4, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -862,10 +863,51 @@ function MembersAdmin({ toast }) {
 // ---------- Stats ----------
 
 const EMAIL_LABEL = {
-  rsvp_confirmed: 'RSVP confirmation', waitlist_promoted: 'Moved up from waitlist', weekly_digest: 'Weekly digest', event_reminder: 'Day-before reminder', rsvp_cancelled: 'RSVP cancelled', rsvp_removed: 'RSVP removed by host',
+  rsvp_confirmed: 'RSVP confirmation', noshow_member: 'We missed you', noshow_alert: 'No-show alert', waitlist_promoted: 'Moved up from waitlist', weekly_digest: 'Weekly digest', event_reminder: 'Day-before reminder', rsvp_cancelled: 'RSVP cancelled', rsvp_removed: 'RSVP removed by host',
   host_rsvp: 'New RSVP (to host)', host_cancel: 'Cancellation (to host)', host_message: 'Host message', event_changed: 'Event changed',
   event_cancelled: 'Event cancelled', event_pending: 'Event to review', event_approved: 'Event approved', event_declined: 'Event declined',
   welcome: 'Welcome', new_member: 'New member alert', tribe_changed: 'Tribe changed', move_request: 'Move request', move_declined: 'Move declined', contact: 'Contact form'
+}
+
+const SETTINGS = [
+  ['noshow_member_email', 'Email members who miss an event',
+    'The morning after an event, a friendly "We missed you" email goes to anyone who RSVP\'d but wasn\'t checked in. Only sent when the host used check-in at that event.'],
+  ['noshow_chief_alert', 'Alert organizers about repeat no-shows',
+    'When a member misses 2 events within 90 days, their tribe\'s chief and the admins get a private heads-up email. The member doesn\'t see it.']
+]
+
+function SettingsAdmin({ toast }) {
+  const { member: me } = useAuth()
+  const [vals, setVals] = useState(null)
+  useEffect(() => {
+    supabase.from('app_settings').select('key, value, updated_at').then(({ data }) => setVals(Object.fromEntries((data || []).map(r => [r.key, r]))))
+  }, [])
+  async function flip(key, on) {
+    setVals(v => ({ ...v, [key]: { ...v[key], value: on } }))
+    const { error } = await supabase.from('app_settings').update({ value: on, updated_by: me.id, updated_at: new Date().toISOString() }).eq('key', key)
+    if (error) { toast(error.message, 'error'); setVals(v => ({ ...v, [key]: { ...v[key], value: !on } })) }
+    else toast(on ? 'Turned on' : 'Turned off')
+  }
+  if (!vals) return <div className="loading-center"><div className="spinner" /></div>
+  return (
+    <div style={{ maxWidth: 720 }}>
+      <div style={{ fontWeight: 700, fontSize: 18, marginBottom: 4 }}>Club settings</div>
+      <p style={{ fontSize: 14, color: 'var(--muted)', marginBottom: 16 }}>Switches for features that affect every tribe. Changes take effect right away.</p>
+      {SETTINGS.map(([key, title, desc]) => {
+        const on = vals[key]?.value === true
+        return (
+          <label key={key} style={{ ...card, display: 'flex', gap: 16, alignItems: 'flex-start', cursor: 'pointer', padding: 20 }}>
+            <div style={{ flex: 1 }}>
+              <div style={{ fontWeight: 700, fontSize: 16 }}>{title}</div>
+              <p style={{ fontSize: 14, color: 'var(--muted)', marginTop: 4 }}>{desc}</p>
+            </div>
+            <span className={`switch ${on ? 'on' : ''}`} aria-hidden="true"><span /></span>
+            <input type="checkbox" className="sr-only" checked={on} onChange={e => flip(key, e.target.checked)} aria-label={title} />
+          </label>
+        )
+      })}
+    </div>
+  )
 }
 
 function EmailsAdmin() {
@@ -1151,6 +1193,7 @@ export default function Admin() {
         {tab === 'members' && isAdminLevel(member) && <MembersAdmin toast={toast} />}
         {tab === 'stats' && isAdminLevel(member) && <StatsAdmin />}
         {tab === 'emails' && isAdminLevel(member) && <EmailsAdmin />}
+        {tab === 'settings' && isAdminLevel(member) && <SettingsAdmin toast={toast} />}
       </div></div>
       {toastMsg && <div className={`toast ${toastMsg.kind}`}>{toastMsg.msg}</div>}
     </div>

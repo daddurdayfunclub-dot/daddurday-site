@@ -81,6 +81,17 @@ function render(r: Row): { subject: string; html: string } | null {
           + p(`<span style="font-size:14px;color:${SLATE}">Got an idea? <a href="${SITE}/events/new" style="color:${ACCENT}">Host your own</a>. Any member can.</span>`),
           "You're getting this weekly email because you're a member. Turn it off in Email settings.") };
     }
+    case "noshow_member":
+      return { subject: `We missed you at ${d.title}`, html: layout("We missed you.", hi +
+        p(`We didn't see you at <strong>${esc(d.title)}</strong> on ${esc(when(d))}. Hope everything's OK.`) +
+        p("Next time plans change, cancel from the event page. It frees your spot for another family and helps the host plan.") +
+        button(`${SITE}/events`, "Find your next Saturday") +
+        p(`<span style="font-size:14px;color:${SLATE}">Were you there and the host missed you at check-in? Just reply and we'll fix it.</span>`)) };
+    case "noshow_alert":
+      return { subject: `Heads up: ${d.member} has missed ${d.count} events`, html: layout("A quiet heads-up.", hi +
+        p(`<strong>${esc(d.member)}</strong> RSVP'd but wasn't checked in at <strong>${esc(d.title)}</strong>. That's ${esc(d.count)} missed events in the last 90 days.`) +
+        p("Hosts sometimes forget to check people in, so a friendly check-in conversation is the right first step.") +
+        button(`${SITE}/admin`, "See their history"), "You're getting this because you're an organizer and no-show alerts are on.") };
     case "event_reminder":
       return { subject: `Tomorrow: ${d.title}`, html: layout("See you tomorrow.", hi + p(`A quick reminder that you're going with ${kidsLine(d.kids || 0)}.`) + eventBlock(d) +
         button(eventUrl(d), "Directions and details") + p(`<span style="font-size:14px;color:${SLATE}">Can't make it? Cancel from the event page so the host knows.</span>`)) };

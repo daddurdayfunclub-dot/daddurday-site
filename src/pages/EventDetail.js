@@ -36,6 +36,7 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
   const [waiting, setWaiting] = useState(0)      // families on the waitlist
   const [series, setSeries] = useState([])       // other dates of a repeating event
   const [showWait, setShowWait] = useState(false)
+  const [going, setGoing] = useState([])          // signed-in members see who's going
   const [showRsvp, setShowRsvp] = useState(false)
   const [showMap, setShowMap] = useState(false)
   const [confirmCancel, setConfirmCancel] = useState(false)
@@ -80,6 +81,10 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
     if (error) flash(error.message); else { flash(status === 'approved' ? 'Approved. It is live.' : 'Declined.'); load() }
   }
   useEffect(() => { loadMine() }, [loadMine])
+  useEffect(() => {
+    if (!user) { setGoing([]); return }
+    supabase.rpc('event_going', { p_event: id }).then(({ data }) => setGoing(data || []))
+  }, [user, id, ev?.families])
   useEffect(() => { if (ev) document.title = `${ev.title} | Daddurday Fun Club` }, [ev])
 
   const flash = msg => { setToast(msg); setTimeout(() => setToast(''), 3000) }
@@ -219,7 +224,7 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
                 <div style={{ width: 48, height: 48, borderRadius: '50%', background: 'var(--surface-muted)', border: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 }}>
                   {ev.host.host_name.split(' ').map(p => p[0]).join('').slice(0, 2)}
                 </div>
-                <div><div style={{ fontWeight: 700 }}>{ev.host.host_name}</div><div style={{ fontSize: 14, color: 'var(--brand-slate)' }}>{ROLE[ev.host.host_role] || 'Host'} · {ev.tribe?.name || LIVE_TRIBE} tribe</div></div>
+                <div><div style={{ fontWeight: 700 }}>{user && ev.created_by ? <Link to={`/members/${ev.created_by}`} style={{ color: 'var(--brand-navy)' }}>{ev.host.host_name}</Link> : ev.host.host_name}</div><div style={{ fontSize: 14, color: 'var(--brand-slate)' }}>{ROLE[ev.host.host_role] || 'Host'} · {ev.tribe?.name || LIVE_TRIBE} tribe</div></div>
               </div>
               <p style={{ fontSize: 15, color: 'var(--brand-slate)', marginBottom: 12 }}>Your host will welcome first-timers and help families get settled.</p>
               <Link to="/code-of-conduct" className="link-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44 }}><ShieldCheck size={20} strokeWidth={1.75} /> Read the code of conduct</Link>
@@ -273,6 +278,17 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
             {ev.families > 0
               ? <div style={{ fontWeight: 700 }}>{ev.families} famil{ev.families === 1 ? 'y' : 'ies'}{ev.kids > 0 ? ` + ${ev.kids} kid${ev.kids === 1 ? '' : 's'}` : ''}</div>
               : <div style={{ color: 'var(--brand-slate)' }}>Be the first family in.</div>}
+            {going.length > 0 && (
+              <ul style={{ listStyle: 'none', padding: 0, margin: '12px 0 0' }}>
+                {going.map((g, i) => {
+                  const ages = (g.kid_ages || []).filter(a => a !== null)
+                  const kids = ages.length ? `kids ${ages.join(', ')}` : g.kid_count ? `${g.kid_count} kid${g.kid_count > 1 ? 's' : ''}` : ''
+                  const label = <><strong>{g.display_name}</strong>{g.is_host ? ' (host)' : ''}{kids ? <span style={{ color: 'var(--brand-slate)' }}> · {kids}</span> : ''}</>
+                  return <li key={i} style={{ padding: '6px 0', fontSize: 14 }}>{g.member_id ? <Link to={`/members/${g.member_id}`} style={{ color: 'var(--brand-navy)', textDecoration: 'none' }}>{label}</Link> : label}</li>
+                })}
+              </ul>
+            )}
+            {!user && ev.families > 0 && <p style={{ fontSize: 13, color: 'var(--brand-slate)', marginTop: 8 }}>Members can see who's going.</p>}
             {attendees && waiting > 0 && <div style={{ fontSize: 14, color: 'var(--brand-slate)', marginTop: 4 }}>{waiting} on the waitlist. They move up automatically if someone cancels.</div>}
           </div>
           {attendees && (
