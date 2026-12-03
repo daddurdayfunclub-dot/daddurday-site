@@ -59,6 +59,9 @@ function render(r: Row): { subject: string; html: string } | null {
     case "rsvp_confirmed":
       return { subject: `You're going: ${d.title}`, html: layout("You're in.", hi + p(`You're going with ${kidsLine(d.kids || 0)}. Here are the details.`) + eventBlock(d) +
         button(eventUrl(d), "View event") + p(`<span style="font-size:14px;color:${SLATE}">Plans changed? Cancel from the event page so another family can take your spot.</span>`)) };
+    case "waitlist_promoted":
+      return { subject: `A spot opened up: you're going to ${d.title}`, html: layout("A spot opened up.", hi + p(`You were next on the waitlist, so you're now going with ${kidsLine(d.kids || 0)}.`) + eventBlock(d) +
+        button(eventUrl(d), "View event") + p(`<span style="font-size:14px;color:${SLATE}">Can't make it anymore? Cancel from the event page so the next family gets the spot.</span>`)) };
     case "event_reminder":
       return { subject: `Tomorrow: ${d.title}`, html: layout("See you tomorrow.", hi + p(`A quick reminder that you're going with ${kidsLine(d.kids || 0)}.`) + eventBlock(d) +
         button(eventUrl(d), "Directions and details") + p(`<span style="font-size:14px;color:${SLATE}">Can't make it? Cancel from the event page so the host knows.</span>`)) };
@@ -69,7 +72,7 @@ function render(r: Row): { subject: string; html: string } | null {
       return { subject: `Your RSVP was removed: ${d.title}`, html: layout("RSVP removed.", hi + p(`The host removed your RSVP for <strong>${esc(d.title)}</strong>. If you think that's a mistake, reply to this email.`) +
         button(`${SITE}/events`, "Find another event")) };
     case "host_rsvp":
-      return { subject: `${d.who} is coming to ${d.title}`, html: layout("Someone's coming.", hi + p(`<strong>${esc(d.who)}</strong> just RSVP'd with ${kidsLine(d.kids || 0)}. That's ${d.going} famil${d.going == 1 ? "y" : "ies"} so far.`) +
+      return { subject: `${d.who} is coming to ${d.title}`, html: layout("Someone's coming.", hi + p(`<strong>${esc(d.who)}</strong> ${d.from_waitlist ? "moved up from the waitlist" : "just RSVP'd"} with ${kidsLine(d.kids || 0)}. That's ${d.going} famil${d.going == 1 ? "y" : "ies"} so far.`) +
         eventBlock(d) + button(eventUrl(d), "See who's going")) };
     case "host_cancel":
       return { subject: `${d.who} can't make ${d.title}`, html: layout("A change of plans.", hi + p(`<strong>${esc(d.who)}</strong> cancelled their RSVP for <strong>${esc(d.title)}</strong>.`) + button(eventUrl(d), "See who's going")) };
@@ -86,7 +89,7 @@ function render(r: Row): { subject: string; html: string } | null {
     case "event_cancelled":
       return { subject: `Cancelled: ${d.title}`, html: layout("This one's cancelled.", hi + p(`Sorry, <strong>${esc(d.title)}</strong> on ${esc(when(d))} has been cancelled.`) + button(`${SITE}/events`, "Find another Saturday")) };
     case "event_pending":
-      return { subject: `New event to review: ${d.title}`, html: layout("New event to review.", hi + p(`<strong>${esc(d.host || "A member")}</strong> wants to host an event${d.tribe ? ` in ${esc(d.tribe)}` : ""}. It goes live once you approve it.`) +
+      return { subject: `New event to review: ${d.title}`, html: layout("New event to review.", hi + p(`<strong>${esc(d.host || "A member")}</strong> wants to host ${d.series_count > 1 ? `a repeating event (${d.series_count} dates, ${({ weekly: "every week", biweekly: "every 2 weeks", monthly: "every month" } as Record<string, string>)[d.repeat_rule] || "repeating"})` : "an event"}${d.tribe ? ` in ${esc(d.tribe)}` : ""}. It goes live once you approve it.`) +
         eventBlock(d) + button(`${SITE}/admin`, "Review it")) };
     case "event_approved":
       return { subject: `You're live: ${d.title}`, html: layout("Your event is live.", hi + p("An organizer approved your event. Members can see it and RSVP now. Share the link to fill it up.") +

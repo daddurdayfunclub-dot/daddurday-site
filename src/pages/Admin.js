@@ -31,6 +31,18 @@ const TABS = [
 
 // ---------- small helpers ----------
 
+// Pending events, with each repeating series shown once (its first date)
+function groupSeries(list) {
+  const out = [], seen = {}
+  for (const ev of [...list].sort((a, b) => new Date(a.event_date) - new Date(b.event_date))) {
+    if (ev.series_id && seen[ev.series_id]) { seen[ev.series_id].dates++; continue }
+    const item = { ev, dates: 1 }
+    if (ev.series_id) seen[ev.series_id] = item
+    out.push(item)
+  }
+  return out
+}
+
 function toLocalInput(iso) {
   if (!iso) return ''
   const d = new Date(iso)
@@ -275,7 +287,10 @@ function EventsAdmin({ toast }) {
     if (!error) { toast(ev.is_active ? 'Event hidden from the website' : 'Event is live on the website'); load() }
   }
   async function review(ev, status) {
-    const { error } = await supabase.from('events').update({ approval_status: status, reviewed_by: me.id, reviewed_at: new Date().toISOString() }).eq('id', ev.id)
+    // A repeating event is reviewed as one: every pending date in the series
+    let q = supabase.from('events').update({ approval_status: status, reviewed_by: me.id, reviewed_at: new Date().toISOString() })
+    q = ev.series_id ? q.eq('series_id', ev.series_id).eq('approval_status', 'pending') : q.eq('id', ev.id)
+    const { error } = await q
     if (error) toast(error.message, 'error'); else { toast(status === 'approved' ? 'Approved. It is live.' : 'Declined'); load() }
   }
   async function remove(ev) {
@@ -293,17 +308,17 @@ function EventsAdmin({ toast }) {
     <div>
       {pending.length > 0 && (
         <div style={{ ...card, borderLeft: '4px solid var(--brand-orange)', padding: 20, marginBottom: 24 }}>
-          <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 4 }}>Waiting for approval ({pending.length})</div>
+          <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 4 }}>Waiting for approval ({groupSeries(pending).length})</div>
           <div style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 12 }}>Proposed by members. Approving publishes the event and opens RSVPs.</div>
-          {pending.map(ev => (
+          {groupSeries(pending).map(({ ev, dates }) => (
             <div key={ev.id} style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', padding: '12px 0', borderTop: '1px solid var(--border)' }}>
               <div style={{ flex: 1, minWidth: 200 }}>
                 <div style={{ fontWeight: 600 }}>{ev.title}</div>
-                <div style={{ fontSize: 12, color: 'var(--muted)' }}>{ev.category} · {fmtDate(ev.event_date)} · {ev.location}</div>
+                <div style={{ fontSize: 12, color: 'var(--muted)' }}>{ev.category} · {fmtDate(ev.event_date)}{dates > 1 ? ` · repeats, ${dates} dates` : ''} · {ev.location}</div>
               </div>
               <Link to={`/events/${ev.id}`} className="btn btn-secondary btn-sm">View</Link>
               {(isAdminLevel(me) || isChief(me)) && <>
-                <button className="btn btn-primary btn-sm" onClick={() => review(ev, 'approved')}>Approve</button>
+                <button className="btn btn-primary btn-sm" onClick={() => review(ev, 'approved')}>{dates > 1 ? `Approve all ${dates}` : 'Approve'}</button>
                 <button className="btn btn-secondary btn-sm" onClick={() => review(ev, 'declined')}>Decline</button>
               </>}
             </div>
@@ -745,7 +760,7 @@ function MemberHistory({ person, onClose }) {
     supabase.from('member_audit').select('*').eq('member_id', person.id).order('created_at', { ascending: false }).limit(500).then(({ data }) => setRows(data || []))
   }, [person.id])
   const LABEL = { joined: 'Joined', tribe_changed: 'Tribe changed', role_changed: 'Role changed', rsvp: 'RSVP', rsvp_cancelled: 'Cancelled RSVP', rsvp_removed_by_host: 'RSVP removed by host',
-    hosted_event: 'Hosted an event', event_approved: 'Event approved', event_declined: 'Event declined', event_pending: 'Event pending',
+    hosted_event: 'Hosted an event', waitlist_joined: 'Joined a waitlist', messaged_attendees: 'Messaged attendees', event_approved: 'Event approved', event_declined: 'Event declined', event_pending: 'Event pending',
     move_requested: 'Asked to move', move_recommended: 'Move recommended', move_approved: 'Move approved', move_declined: 'Move declined' }
   const describe = r => {
     const d = r.detail || {}

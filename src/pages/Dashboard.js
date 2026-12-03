@@ -49,9 +49,12 @@ export default function Dashboard() {
   const [rsvps, setRsvps] = useState(null)
   const [hosting, setHosting] = useState([])
   const [saved, setSaved] = useState([])
+  const [waits, setWaits] = useState([])
   const [tribeEvents, setTribeEvents] = useState(null)
 
   async function load() {
+    const { data: w } = await supabase.from('event_waitlist').select('id, event_id, kid_count, events(*)').eq('member_id', user.id)
+    setWaits((w || []).filter(x => x.events && !isPast(x.events)))
     const [{ data: r }, { data: h }, { data: s }] = await Promise.all([
       supabase.from('rsvps').select('*, events(*)').eq('member_id', user.id),
       supabase.from('events').select('*').eq('created_by', user.id).order('event_date'),
@@ -67,6 +70,10 @@ export default function Dashboard() {
   async function cancelRsvp(rsvp) {
     const { error } = await supabase.from('rsvps').delete().eq('id', rsvp.id).eq('member_id', user.id)
     if (!error) { track('rsvp_cancel', { event_id: rsvp.event_id }); load() }
+  }
+  async function leaveWait(w) {
+    await supabase.from('event_waitlist').delete().eq('id', w.id)
+    setWaits(list => list.filter(x => x.id !== w.id))
   }
   async function unsave(activity) {
     await toggleSaved(user.id, activity.id, true)
@@ -155,6 +162,20 @@ export default function Dashboard() {
               {upcoming.length ? upcoming.map(r => <RsvpItem key={r.id} rsvp={r} onCancel={() => cancelRsvp(r)} />)
                 : <Empty title="No RSVPs yet." body="Pick a Saturday and bring the crew." to="/events" cta="Browse events" />}
             </div>
+            {waits.length > 0 && <>
+              <div className="eyebrow" style={{ marginTop: 40 }}>On the waitlist</div>
+              <div style={{ marginTop: 8, borderTop: '1px solid var(--border-subtle)' }}>
+                {waits.map(w => (
+                  <div key={w.id} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+                    <div className="no-row-border"><EventRow ev={w.events} /></div>
+                    <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', padding: '0 0 16px', fontSize: 14, color: 'var(--brand-slate)' }}>
+                      <span>If a spot opens, you're in automatically and we'll email you.</span>
+                      <button className="link-btn" style={{ minHeight: 44 }} onClick={() => leaveWait(w)}>Leave waitlist</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>}
             {past.length > 0 && <>
               <div className="eyebrow" style={{ marginTop: 40 }}>Saturdays so far</div>
               <div style={{ marginTop: 8, borderTop: '1px solid var(--border-subtle)', opacity: 0.85 }}>

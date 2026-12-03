@@ -11,6 +11,7 @@ import { CATEGORY_LIST } from '../lib/categories'
 import CategoryIcon from '../components/CategoryIcon'
 import { useEffect } from 'react'
 import { loadTribes } from '../lib/tribes'
+import { repeatDates, REPEAT_LABEL } from '../lib/events'
 
 export default function HostEvent({ onSignupClick, onLoginClick }) {
   const { user, member, loading } = useAuth()
@@ -18,7 +19,7 @@ export default function HostEvent({ onSignupClick, onLoginClick }) {
   const [params] = useSearchParams()
   const [form, setForm] = useState({
     title: '', category: CATEGORY_LIST.includes(params.get('category')) ? params.get('category') : '',
-    date: '', start: '09:00', end: '11:00', location: '', address: '', description: '', age_min: 3, age_max: 14, max_spots: '12'
+    date: '', start: '09:00', end: '11:00', location: '', address: '', description: '', age_min: 3, age_max: 14, max_spots: '12', repeat: '', count: 4
   })
   const [tribes, setTribes] = useState([])
   const [tribeId, setTribeId] = useState('')
@@ -52,26 +53,35 @@ export default function HostEvent({ onSignupClick, onLoginClick }) {
     if (start < new Date()) { setError('Pick a date and time in the future.'); return }
     if (end && end <= start) { setError('End time needs to be after the start time.'); return }
     setSaving(true); setError('')
-    const { data, error } = await supabase.from('events').insert({
+    const dates = repeatDates(form.date, form.repeat || null, form.repeat ? Math.min(12, Math.max(2, parseInt(form.count, 10) || 2)) : 1)
+    const seriesId = form.repeat ? crypto.randomUUID() : null
+    const base = {
       title: form.title.trim().slice(0, 120), category: form.category,
-      event_date: start.toISOString(), end_date: end ? end.toISOString() : null,
       location: form.location.trim().slice(0, 120), address: form.address.trim().slice(0, 200) || null,
       description: form.description.trim().slice(0, 4000) || null,
       age_min: parseInt(form.age_min, 10) || 0, age_max: parseInt(form.age_max, 10) || 18,
       max_spots: form.max_spots ? Math.max(1, parseInt(form.max_spots, 10)) : null,
       price: 'Free', is_active: true, created_by: user.id, tribe_id: tribeId || null,
-      approval_status: staff ? 'approved' : 'pending'
-    }).select('id').single()
+      approval_status: staff ? 'approved' : 'pending',
+      series_id: seriesId, repeat_rule: form.repeat || null
+    }
+    const rows = dates.map(day => ({
+      ...base,
+      event_date: new Date(`${day}T${form.start}`).toISOString(),
+      end_date: form.end ? new Date(`${day}T${form.end}`).toISOString() : null
+    }))
+    const { data, error } = await supabase.from('events').insert(rows).select('id, event_date')
     setSaving(false)
     if (error) { setError(error.message); return }
-    track('host_event', { category: form.category, pending: !staff })
-    navigate(`/events/${data.id}`)
+    track('host_event', { category: form.category, pending: !staff, dates: rows.length })
+    const first = [...(data || [])].sort((a, b) => new Date(a.event_date) - new Date(b.event_date))[0]
+    navigate(first ? `/events/${first.id}` : '/dashboard')
   }
 
   return (
     <div className="section">
       <form className="section-inner" style={{ maxWidth: 760 }} onSubmit={submit} noValidate>
-        <Link to="/events" className="link-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 44, color: 'var(--brand-navy)' }}><ArrowLeft size={18} strokeWidth={2} /> All events</Link>
+        <Link to="/events" className="link-btn" style={{ display: 'flex', width: 'fit-content', alignItems: 'center', gap: 6, minHeight: 44, color: 'var(--brand-navy)' }}><ArrowLeft size={18} strokeWidth={2} /> All events</Link>
         <div className="eyebrow slash-eyebrow" style={{ marginTop: 12 }}>Host an event</div>
         <h1 className="display" style={{ fontSize: 'clamp(45px,5vw,64px)', lineHeight: 1, margin: '10px 0 12px' }}>Make a plan.</h1>
         <p style={{ fontSize: 17, color: 'var(--brand-slate)', marginBottom: 32 }}>
@@ -109,6 +119,24 @@ export default function HostEvent({ onSignupClick, onLoginClick }) {
             <input id="h-end" type="time" className="form-input" value={form.end} onChange={e => set('end', e.target.value)} /></div>
         </div>
 
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
+          <div className="form-group"><label className="form-label" htmlFor="h-repeat">Repeats</label>
+            <select id="h-repeat" className="form-select" value={form.repeat} onChange={e => set('repeat', e.target.value)}>
+              <option value="">Doesn't repeat</option>
+              {Object.entries(REPEAT_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            </select></div>
+          {form.repeat && <div className="form-group"><label className="form-label" htmlFor="h-count">How many dates</label>
+            <select id="h-count" className="form-select" value={form.count} onChange={e => set('count', e.target.value)}>
+              {[2, 3, 4, 5, 6, 8, 10, 12].map(n => <option key={n} value={n}>{n} dates</option>)}
+            </select></div>}
+        </div>
+        {form.repeat && form.date && (
+          <p className="form-hint" style={{ marginTop: -8, marginBottom: 16 }}>
+            {repeatDates(form.date, form.repeat, parseInt(form.count, 10)).map(d => new Date(`${d}T12:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })).join(' · ')}
+            . Each date gets its own RSVP list{staff ? '' : ', and one approval covers them all'}.
+          </p>
+        )}
+
         <div className="form-group"><label className="form-label" htmlFor="h-loc">Where *</label>
           <input id="h-loc" className="form-input" maxLength={120} value={form.location} onChange={e => set('location', e.target.value)} placeholder="Doheny State Beach" />
           <div className="form-hint">Use a public place for meetups with families you haven't met yet.</div></div>
@@ -132,7 +160,7 @@ export default function HostEvent({ onSignupClick, onLoginClick }) {
         <div style={{ background: 'var(--surface-white)', border: '1px solid var(--border-subtle)', padding: 16, borderRadius: 'var(--radius)', fontSize: 14, lineHeight: 1.55, margin: '8px 0 24px' }}>
           As host, you'll welcome families and follow the <Link to="/code-of-conduct">Code of Conduct</Link>. Every parent supervises their own kids. Events are free for now.
         </div>
-        <button type="submit" className="btn btn-primary btn-lg" disabled={saving} aria-busy={saving}>{saving ? <span className="spinner" /> : staff ? 'Post event' : 'Send for approval'}</button>
+        <button type="submit" className="btn btn-primary btn-lg" disabled={saving} aria-busy={saving}>{saving ? <span className="spinner" /> : staff ? (form.repeat ? `Post ${form.count} dates` : 'Post event') : 'Send for approval'}</button>
         {error && <p className="form-error" role="alert" style={{ marginTop: 10 }}>{error}</p>}
       </form>
     </div>

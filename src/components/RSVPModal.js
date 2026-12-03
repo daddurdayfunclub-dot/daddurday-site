@@ -11,7 +11,7 @@ import { fmt, timeRange } from '../lib/events'
 const checkRow = { display: 'flex', gap: 12, alignItems: 'flex-start', fontSize: 14, lineHeight: 1.5, cursor: 'pointer' }
 const box = { marginTop: 2, width: 20, height: 20, accentColor: 'var(--brand-navy)', flexShrink: 0 }
 
-export default function RSVPModal({ event, onClose, onSuccess }) {
+export default function RSVPModal({ event, onClose, onSuccess, waitlist = false }) {
   const { user, member, kids } = useAuth()
   const [form, setForm] = useState({ adultCount: 1, kidCount: 1, selectedKids: kids.map(k => k.id), waiver: false, photoOk: false })
   const [loading, setLoading] = useState(false)
@@ -22,7 +22,7 @@ export default function RSVPModal({ event, onClose, onSuccess }) {
     if (!form.waiver) { setError('Please accept the event waiver to RSVP.'); return }
     setLoading(true); setError('')
     try {
-      const { error } = await supabase.from('rsvps').insert({
+      const { error } = await supabase.from(waitlist ? 'event_waitlist' : 'rsvps').insert({
         event_id: event.id, member_id: user.id,
         adult_count: parseInt(form.adultCount, 10) || 1,
         kid_count: kids.length > 0 ? form.selectedKids.length : (parseInt(form.kidCount, 10) || 0),
@@ -31,10 +31,10 @@ export default function RSVPModal({ event, onClose, onSuccess }) {
         photo_ok: form.photoOk
       })
       if (error) throw error
-      track('rsvp', { event_id: event.id })
+      track(waitlist ? 'waitlist_join' : 'rsvp', { event_id: event.id })
       onSuccess()
     } catch (e) {
-      setError(/unique|duplicate/.test(e.message) ? "You're already going to this one." : e.message)
+      setError(/unique|duplicate/.test(e.message) ? (waitlist ? "You're already on the waitlist." : "You're already going to this one.") : e.message)
     } finally { setLoading(false) }
   }
 
@@ -45,6 +45,9 @@ export default function RSVPModal({ event, onClose, onSuccess }) {
         <div className="eyebrow" style={{ marginBottom: 8 }}>{fmt.full(event.event_date)} · {timeRange(event)}</div>
         <div className="modal-title" id="rsvp-title">{event.title}</div>
         <div className="modal-sub">{event.location} · {event.price || 'Free'}{firstName(member) ? ` · Hi, ${firstName(member)}` : ''}</div>
+        {waitlist && <div style={{ borderLeft: '3px solid var(--brand-orange)', background: 'var(--brand-sand)', padding: '12px 14px', marginBottom: 20, fontSize: 14, lineHeight: 1.5 }}>
+          <strong>This one's full.</strong> Join the waitlist and if a spot opens, you're in automatically and we'll email you. Leave the waitlist anytime.
+        </div>}
 
         <div className="form-group">
           <label className="form-label" htmlFor="rsvp-adults">Adults coming</label>
@@ -84,7 +87,7 @@ export default function RSVPModal({ event, onClose, onSuccess }) {
           </label>
         </div>
         <button className="btn btn-primary btn-full btn-lg" onClick={handleRSVP} disabled={loading} aria-busy={loading}>
-          {loading ? <span className="spinner" /> : 'Confirm RSVP'}
+          {loading ? <span className="spinner" /> : waitlist ? 'Join the waitlist' : 'Confirm RSVP'}
         </button>
         {error && <p className="form-error" role="alert" style={{ marginTop: 10 }}>{error}</p>}
       </div>
