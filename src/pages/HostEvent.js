@@ -14,6 +14,7 @@ import { loadTribes } from '../lib/tribes'
 import { repeatDates, REPEAT_LABEL, priceText } from '../lib/events'
 import CostField, { costError } from '../components/CostField'
 import PlaceInput from '../components/PlaceInput'
+import MeetingSpotField from '../components/MeetingSpotField'
 import { placesEnabled } from '../lib/places'
 import { CheckCircle } from 'lucide-react'
 
@@ -23,7 +24,7 @@ export default function HostEvent({ onSignupClick, onLoginClick }) {
   const [params] = useSearchParams()
   const [form, setForm] = useState({
     title: '', category: CATEGORY_LIST.includes(params.get('category')) ? params.get('category') : '',
-    date: '', start: '09:00', end: '11:00', location: '', address: '', description: '', age_min: 3, age_max: 14, max_spots: '12', capacity_unit: 'families', place_id: null, repeat: '', count: 4, cost: { paid: false, amount: '', per: 'family' }
+    date: '', start: '09:00', end: '11:00', location: '', address: '', description: '', age_min: 3, age_max: 14, max_spots: '12', capacity_unit: 'families', place_id: null, venue: null, meet: { lat: null, lng: null, note: '' }, repeat: '', count: 4, cost: { paid: false, amount: '', per: 'family' }
   })
   const [tribes, setTribes] = useState([])
   const [tribeId, setTribeId] = useState('')
@@ -66,6 +67,8 @@ export default function HostEvent({ onSignupClick, onLoginClick }) {
       description: form.description.trim().slice(0, 4000) || null,
       age_min: parseInt(form.age_min, 10) || 0, age_max: parseInt(form.age_max, 10) || 18,
       max_spots: form.max_spots ? Math.max(1, parseInt(form.max_spots, 10)) : null, capacity_unit: form.capacity_unit, place_id: form.place_id || null,
+      lat: form.venue?.lat ?? null, lng: form.venue?.lng ?? null, coords_at: form.venue ? new Date().toISOString() : null,
+      meet_lat: form.meet.lat, meet_lng: form.meet.lng, meet_note: form.meet.note.trim().slice(0, 200) || null,
       price: form.cost.paid ? priceText(form.cost.amount, form.cost.per) : 'Free',
       price_amount: form.cost.paid ? Math.round(Number(form.cost.amount) * 100) / 100 : null, price_per: form.cost.paid ? form.cost.per : null,
       is_active: true, created_by: user.id, tribe_id: tribeId || null,
@@ -147,13 +150,14 @@ export default function HostEvent({ onSignupClick, onLoginClick }) {
         <div className="form-group"><label className="form-label" htmlFor="h-loc">Where *</label>
           <PlaceInput id="h-loc" maxLength={120} value={form.location} placeholder="Doheny State Beach"
             onChange={v => set('location', v)}
-            onPick={p => setForm(f => ({ ...f, location: p.name.slice(0, 120), address: p.address, place_id: p.placeId }))} />
+            onPick={p => setForm(f => ({ ...f, location: p.name.slice(0, 120), address: p.address, place_id: p.placeId, venue: p.lat != null ? { lat: p.lat, lng: p.lng } : null, meet: { lat: null, lng: null, note: f.meet.note } }))} />
           <div className="form-hint">{placesEnabled ? 'Start typing a park, beach or address and pick it from the list. ' : ''}Use a public place for meetups with families you haven't met yet.</div></div>
         <div className="form-group"><label className="form-label" htmlFor="h-addr">Street address</label>
           <PlaceInput id="h-addr" value={form.address} placeholder="25300 Dana Point Harbor Dr, Dana Point, CA"
-            onChange={v => setForm(f => ({ ...f, address: v, place_id: null }))}
-            onPick={p => setForm(f => ({ ...f, address: p.address, place_id: p.placeId, location: f.location || p.name.slice(0, 120) }))} />
+            onChange={v => setForm(f => ({ ...f, address: v, place_id: null, venue: null }))}
+            onPick={p => setForm(f => ({ ...f, address: p.address, place_id: p.placeId, location: f.location || p.name.slice(0, 120), venue: p.lat != null ? { lat: p.lat, lng: p.lng } : null }))} />
           {form.place_id && <div className="form-hint" style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--success)', fontWeight: 600 }}><CheckCircle size={16} strokeWidth={2} /> Verified address</div>}</div>
+        <MeetingSpotField venue={form.venue} value={form.meet} onChange={v => set('meet', v)} />
 
         <div className="form-group"><label className="form-label" htmlFor="h-desc">What you'll do</label>
           <textarea id="h-desc" className="form-input" rows={6} maxLength={4000} value={form.description} onChange={e => set('description', e.target.value)}

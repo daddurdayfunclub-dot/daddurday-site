@@ -43,6 +43,49 @@ export async function newSessionToken() {
 // The verified address for a picked suggestion (Essentials fields only)
 export async function pickPlace(s) {
   const place = s.prediction.toPlace()
-  await place.fetchFields({ fields: ['formattedAddress'] })
-  return { name: s.main, address: (place.formattedAddress || '').replace(/, USA$/, ''), placeId: s.id }
+  await place.fetchFields({ fields: ['formattedAddress', 'location'] })
+  return { name: s.main, address: (place.formattedAddress || '').replace(/, USA$/, ''), placeId: s.id,
+    lat: place.location ? place.location.lat() : null, lng: place.location ? place.location.lng() : null }
 }
+
+// Map libraries (dynamic map + classic markers)
+export async function loadMaps() {
+  await loadPlaces()
+  if (!window.google?.maps?.importLibrary) return null
+  const [{ Map, InfoWindow }, { Marker }] = await Promise.all([
+    window.google.maps.importLibrary('maps'), window.google.maps.importLibrary('marker')])
+  return { Map, InfoWindow, Marker, LatLngBounds: window.google.maps.LatLngBounds }
+}
+
+// Venue position for one event: from its Google place, or by looking up the address
+async function locate(ev) {
+  const places = await loadPlaces()
+  if (!places) return null
+  if (ev.place_id) {
+    const place = new places.Place({ id: ev.place_id })
+    await place.fetchFields({ fields: ['location'] })
+    if (place.location) return { lat: place.location.lat(), lng: place.location.lng() }
+  }
+  const q = [ev.location, ev.address].filter(Boolean).join(', ')
+  if (!q) return null
+  const { Geocoder } = await window.google.maps.importLibrary('geocoding')
+  const { results } = await new Geocoder().geocode({ address: q, region: 'us' })
+  const loc = results?.[0]?.geometry?.location
+  return loc ? { lat: loc.lat(), lng: loc.lng() } : null
+}
+
+// Fill in missing or stale (25+ days) positions, a few at a time, and save them for everyone
+const STALE = 25 * 86400e3
+export async function ensureCoords(events, { save = null, max = 8 } = {}) {
+  if (!placesEnabled) return {}
+  const need = events.filter(e => e.lat == null || !e.coords_at || Date.now() - new Date(e.coords_at).getTime() > STALE).slice(0, max)
+  const out = {}
+  for (const ev of need) {
+    try {
+      const c = await locate(ev)
+      if (c) { out[ev.id] = c; if (save) save(ev.id, c) }
+    } catch { /* skip this one */ }
+  }
+  return out
+}
+

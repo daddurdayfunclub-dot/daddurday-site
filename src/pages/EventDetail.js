@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, CalendarDays, MapPin, Users, Clock, Calendar, Share2, Flag, ShieldCheck, Check, Camera } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CalendarDays, MapPin, Users, Clock, Calendar, Share2, Flag, ShieldCheck, Check, Camera, Navigation } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
 import { track } from '../lib/track'
@@ -10,6 +10,8 @@ import RSVPModal from '../components/RSVPModal'
 import MessageAttendees from '../components/MessageAttendees'
 import ReportModal from '../components/ReportModal'
 import EventAlbum from '../components/EventAlbum'
+import { EventMap } from '../components/Maps'
+import { placesEnabled, ensureCoords } from '../lib/places'
 import { isAdminLevel, isChief } from '../lib/roles'
 import { ageOf } from '../lib/kids'
 
@@ -96,6 +98,13 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
     supabase.rpc('event_going', { p_event: id }).then(({ data }) => setGoing(data || []))
   }, [user, id, ev?.families])
   useEffect(() => { if (ev) document.title = `${ev.title} | Daddurday Fun Club` }, [ev])
+  // Venue position for the map (fills in or refreshes it, and saves it for everyone)
+  const [pos, setPos] = useState(null)
+  useEffect(() => {
+    if (!ev || !placesEnabled) return
+    ensureCoords([ev], { save: user ? (eid, c) => supabase.rpc('set_event_coords', { p_event: eid, p_lat: c.lat, p_lng: c.lng }) : null, max: 1 })
+      .then(found => found[ev.id] && setPos(found[ev.id]))
+  }, [ev?.id, ev?.coords_at, user]) // eslint-disable-line
 
   const flash = msg => { setToast(msg); setTimeout(() => setToast(''), 3000) }
   async function cancel() {
@@ -124,7 +133,16 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
   const startMs = new Date(ev.event_date).getTime(), endMs = new Date(ev.end_date || ev.event_date).getTime()
   const checkInOpen = Date.now() >= startMs - 2 * 3600e3 && Date.now() <= endMs + 3 * 86400e3
   const pct = ev.max_spots ? Math.min(100, Math.round(100 * ev.used / ev.max_spots)) : 0
-  const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([ev.location, ev.address].filter(Boolean).join(', '))}${ev.place_id ? `&query_place_id=${encodeURIComponent(ev.place_id)}` : ''}`
+  const mapEv = pos ? { ...ev, ...pos } : ev
+  // Directions go to the meeting spot when the host dropped one, otherwise the venue
+  const dest = ev.meet_lat != null ? { lat: ev.meet_lat, lng: ev.meet_lng } : mapEv.lat != null ? { lat: mapEv.lat, lng: mapEv.lng } : null
+  const placeQ = [ev.location, ev.address].filter(Boolean).join(', ')
+  const mapsUrl = dest
+    ? `https://www.google.com/maps/dir/?api=1&destination=${dest.lat},${dest.lng}${ev.meet_lat == null && ev.place_id ? `&destination_place_id=${encodeURIComponent(ev.place_id)}` : ''}`
+    : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(placeQ)}${ev.place_id ? `&query_place_id=${encodeURIComponent(ev.place_id)}` : ''}`
+  const appleUrl = dest
+    ? `https://maps.apple.com/?daddr=${dest.lat},${dest.lng}&q=${encodeURIComponent(ev.meet_lat != null ? `Meet here: ${ev.location}` : ev.location)}`
+    : `https://maps.apple.com/?daddr=${encodeURIComponent(placeQ)}`
   const mapEmbed = `https://www.google.com/maps?q=${encodeURIComponent([ev.location, ev.address].filter(Boolean).join(', '))}&output=embed`
 
   const primary = ev.approval_status !== 'approved'
@@ -253,7 +271,25 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
 
           <section className="event-section">
             <h2>Where we'll meet</h2>
-            {showMap ? (
+            {placesEnabled && mapEv.lat != null ? (
+              <>
+                <EventMap ev={mapEv} />
+                <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', marginTop: 12 }}>
+                  <MapPin size={20} strokeWidth={1.75} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
+                  <div><div style={{ fontWeight: 700 }}>{ev.location}</div>{ev.address && <div style={{ fontSize: 14, color: 'var(--brand-slate)' }}>{ev.address}</div>}</div>
+                </div>
+                {ev.meet_lat != null && (
+                  <div className="album-note" style={{ marginTop: 12, marginBottom: 0 }}>
+                    <Navigation size={18} strokeWidth={1.75} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
+                    <div><strong>Meeting spot</strong> (the dark pin){ev.meet_note ? `: ${ev.meet_note}` : '. Directions take you right there.'}</div>
+                  </div>
+                )}
+                <div className="directions">
+                  <a className="btn btn-primary btn-sm" href={mapsUrl} target="_blank" rel="noopener noreferrer">Directions · Google Maps</a>
+                  <a className="btn btn-secondary btn-sm" href={appleUrl} target="_blank" rel="noopener noreferrer">Apple Maps</a>
+                </div>
+              </>
+            ) : showMap ? (
               <iframe title={`Map of ${ev.location}`} src={mapEmbed} style={{ width: '100%', height: 320, border: 0, display: 'block', borderRadius: 'var(--radius)' }} loading="lazy" referrerPolicy="no-referrer-when-downgrade" />
             ) : (
               <div style={{ background: 'var(--surface-muted)', padding: '32px 20px', textAlign: 'center', borderRadius: 'var(--radius)' }}>
@@ -263,6 +299,7 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
                 <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginTop: 16, flexWrap: 'wrap' }}>
                   <button className="btn btn-secondary btn-sm" onClick={() => setShowMap(true)}>Show map</button>
                   <a className="btn btn-secondary btn-sm" href={mapsUrl} target="_blank" rel="noopener noreferrer">Directions</a>
+                  <a className="btn btn-secondary btn-sm" href={appleUrl} target="_blank" rel="noopener noreferrer">Apple Maps</a>
                 </div>
               </div>
             )}

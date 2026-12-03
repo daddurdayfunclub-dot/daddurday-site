@@ -24,8 +24,30 @@ function when(d: Record<string, any>, iso = d.event_date) {
 const eventUrl = (d: Record<string, any>) => `${SITE}/events/${d.event_id}`;
 const kidsLine = (n: number) => `${n} kid${n === 1 ? "" : "s"}`;
 
+// Directions to the meeting spot if the host pinned one, otherwise the venue
+function directionsUrl(d: Record<string, any>) {
+  if (d.meet_lat != null) return `https://www.google.com/maps/dir/?api=1&destination=${d.meet_lat},${d.meet_lng}`;
+  if (d.lat != null) return `https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lng}${d.place_id ? `&destination_place_id=${encodeURIComponent(d.place_id)}` : ""}`;
+  const q = [d.location, d.address].filter(Boolean).join(", ");
+  return q ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}` : "";
+}
+// Small map picture (only when the Static Maps key is set up in Supabase secrets)
+function mapBlock(d: Record<string, any>) {
+  const key = Deno.env.get("GOOGLE_STATIC_MAPS_KEY");
+  const dir = directionsUrl(d);
+  if (!dir) return "";
+  let img = "";
+  if (key && d.lat != null) {
+    const pins = `&markers=${encodeURIComponent(`color:0xFF6A00|${d.lat},${d.lng}`)}` +
+      (d.meet_lat != null ? `&markers=${encodeURIComponent(`color:0x0B1F33|label:M|${d.meet_lat},${d.meet_lng}`)}` : "");
+    const src = `https://maps.googleapis.com/maps/api/staticmap?size=504x220&scale=2${d.meet_lat != null ? "" : "&zoom=15"}${pins}&style=${encodeURIComponent("feature:poi.business|visibility:off")}&key=${encodeURIComponent(key)}`;
+    img = `<a href="${dir}"><img src="${src}" width="504" alt="Map of ${esc(d.location)}" style="display:block;width:100%;max-width:504px;height:auto;border:0;border-radius:3px;margin:0 0 10px"></a>`;
+  }
+  return `<div style="margin:0 0 18px">${img}<a href="${dir}" style="color:${ACCENT};font-weight:700;font-size:15px">Get directions</a></div>`;
+}
+
 function eventBlock(d: Record<string, any>) {
-  const rows = [["When", when(d)], ["Where", [d.location, d.address].filter(Boolean).join(", ")], ["Cost", d.price || "Free"]]
+  const rows = [["When", when(d)], ["Where", [d.location, d.address].filter(Boolean).join(", ")], ["Meet", d.meet_note || (d.meet_lat != null ? "See the pin on the map" : "")], ["Cost", d.price || "Free"]]
     .filter(([, v]) => v)
     .map(([k, v]) => `<tr><td style="padding:4px 16px 4px 0;color:${SLATE};font-size:14px;vertical-align:top;white-space:nowrap">${k}</td><td style="padding:4px 0;font-size:15px;font-weight:600">${esc(v)}</td></tr>`).join("");
   return `<div style="border-left:3px solid ${ORANGE};padding:4px 0 4px 16px;margin:20px 0">
@@ -57,10 +79,10 @@ function render(r: Row): { subject: string; html: string } | null {
   const hi = d.first_name ? p(`Hi ${esc(String(d.first_name).split(" ")[0])},`) : "";
   switch (r.kind) {
     case "rsvp_confirmed":
-      return { subject: `You're going: ${d.title}`, html: layout("You're in.", hi + p(`You're going with ${kidsLine(d.kids || 0)}. Here are the details.`) + eventBlock(d) +
+      return { subject: `You're going: ${d.title}`, html: layout("You're in.", hi + p(`You're going with ${kidsLine(d.kids || 0)}. Here are the details.`) + eventBlock(d) + mapBlock(d) +
         button(eventUrl(d), "View event") + p(`<span style="font-size:14px;color:${SLATE}">Plans changed? Cancel from the event page so another family can take your spot.</span>`)) };
     case "waitlist_promoted":
-      return { subject: `A spot opened up: you're going to ${d.title}`, html: layout("A spot opened up.", hi + p(`You were next on the waitlist, so you're now going with ${kidsLine(d.kids || 0)}.`) + eventBlock(d) +
+      return { subject: `A spot opened up: you're going to ${d.title}`, html: layout("A spot opened up.", hi + p(`You were next on the waitlist, so you're now going with ${kidsLine(d.kids || 0)}.`) + eventBlock(d) + mapBlock(d) +
         button(eventUrl(d), "View event") + p(`<span style="font-size:14px;color:${SLATE}">Can't make it anymore? Cancel from the event page so the next family gets the spot.</span>`)) };
     case "weekly_digest": {
       const evs = (d.events || []) as Record<string, any>[];
@@ -116,7 +138,7 @@ function render(r: Row): { subject: string; html: string } | null {
         button(`${eventUrl(d)}#photos`, "See the photos") +
         p(`<span style="font-size:14px;color:${SLATE}">Albums are private to the families who went, the tribe and organizers. See a photo of your kid you didn't OK? Tap it and choose "take down". It disappears right away.</span>`)) };
     case "event_reminder":
-      return { subject: `Tomorrow: ${d.title}`, html: layout("See you tomorrow.", hi + p(`A quick reminder that you're going with ${kidsLine(d.kids || 0)}.`) + eventBlock(d) +
+      return { subject: `Tomorrow: ${d.title}`, html: layout("See you tomorrow.", hi + p(`A quick reminder that you're going with ${kidsLine(d.kids || 0)}.`) + eventBlock(d) + mapBlock(d) +
         button(eventUrl(d), "Directions and details") + p(`<span style="font-size:14px;color:${SLATE}">Can't make it? Cancel from the event page so the host knows.</span>`)) };
     case "rsvp_cancelled":
       return { subject: `RSVP cancelled: ${d.title}`, html: layout("No problem.", hi + p(`Your RSVP for <strong>${esc(d.title)}</strong> is cancelled and the host knows.`) +
@@ -137,7 +159,7 @@ function render(r: Row): { subject: string; html: string } | null {
     case "event_changed": {
       const was = [d.old_date && d.old_date !== d.event_date ? `was ${when(d, d.old_date)}` : "", d.old_location && d.old_location !== d.location ? `was at ${d.old_location}` : ""].filter(Boolean).join(", ");
       return { subject: `Update: ${d.title} has changed`, html: layout("Heads up. Plans changed.", hi + p(`The details for an event you're going to changed${was ? ` (it ${esc(was)})` : ""}. Here's the latest.`) +
-        eventBlock(d) + button(eventUrl(d), "View event") + p(`<span style="font-size:14px;color:${SLATE}">If the new time doesn't work, cancel from the event page.</span>`)) };
+        eventBlock(d) + mapBlock(d) + button(eventUrl(d), "View event") + p(`<span style="font-size:14px;color:${SLATE}">If the new time doesn't work, cancel from the event page.</span>`)) };
     }
     case "event_cancelled":
       return { subject: `Cancelled: ${d.title}`, html: layout("This one's cancelled.", hi + p(`Sorry, <strong>${esc(d.title)}</strong> on ${esc(when(d))} has been cancelled.`) + button(`${SITE}/events`, "Find another Saturday")) };

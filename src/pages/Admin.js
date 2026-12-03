@@ -15,6 +15,7 @@ import RichEditor from '../components/RichEditor'
 import CoverPhotoInput from '../components/CoverPhotoInput'
 import CostField, { costFromEvent, costError } from '../components/CostField'
 import PlaceInput from '../components/PlaceInput'
+import MeetingSpotField from '../components/MeetingSpotField'
 import { priceText } from '../lib/events'
 import { looksLikeHtml, legacyTextToHtml, sectionsToHtml } from '../lib/richText'
 import { CategoryTile } from '../components/CategoryIcon'
@@ -123,14 +124,16 @@ const pill = active => ({ background: active ? 'var(--brand-navy)' : 'transparen
 
 const EMPTY_EVENT = {
   title: '', category: 'Explore', event_date: '', location: '', address: '', description: '',
-  max_spots: '', age_min: 0, age_max: 18, image_emoji: '🏕️', is_active: true, end_time: '', tribe_id: '', capacity_unit: 'families', cost: { paid: false, amount: '', per: 'family' }
+  max_spots: '', age_min: 0, age_max: 18, image_emoji: '🏕️', is_active: true, end_time: '', tribe_id: '', capacity_unit: 'families', venue: null, meet: { lat: null, lng: null, note: '' }, cost: { paid: false, amount: '', per: 'family' }
 }
 
 function EventEditor({ initial, onClose, onSaved }) {
   const { member: me } = useAuth()
   const [form, setForm] = useState(initial.id
     ? { ...initial, event_date: toLocalInput(initial.event_date), max_spots: initial.max_spots ?? '', cost: costFromEvent(initial),
-        end_time: initial.end_date ? toLocalInput(initial.end_date).slice(11, 16) : '', tribe_id: initial.tribe_id || '' }
+        end_time: initial.end_date ? toLocalInput(initial.end_date).slice(11, 16) : '', tribe_id: initial.tribe_id || '',
+        venue: initial.lat != null ? { lat: initial.lat, lng: initial.lng } : null, venueFresh: false,
+        meet: { lat: initial.meet_lat ?? null, lng: initial.meet_lng ?? null, note: initial.meet_note || '' } }
     : EMPTY_EVENT)
   const [tribes, setTribes] = useState([])
   useEffect(() => {
@@ -160,6 +163,9 @@ function EventEditor({ initial, onClose, onSaved }) {
       max_spots: form.max_spots === '' ? null : parseInt(form.max_spots, 10),
       capacity_unit: form.capacity_unit === 'kids' ? 'kids' : 'families',
       place_id: form.place_id || null,
+      meet_lat: form.meet?.lat ?? null, meet_lng: form.meet?.lng ?? null, meet_note: (form.meet?.note || '').trim().slice(0, 200) || null,
+      ...(form.venueFresh ? { lat: form.venue?.lat ?? null, lng: form.venue?.lng ?? null, coords_at: form.venue ? new Date().toISOString() : null } : {}),
+      ...(!form.venue ? { lat: null, lng: null, coords_at: null } : {}),
       age_min: parseInt(form.age_min, 10) || 0,
       age_max: parseInt(form.age_max, 10) || 18,
       image_emoji: form.image_emoji || '🏕️',
@@ -202,13 +208,14 @@ function EventEditor({ initial, onClose, onSaved }) {
       <CostField id="admin-cost" value={form.cost} onChange={v => set('cost', v)} />
       <Field label="Location name *" hint="Short name shown on the event card. Start typing to pick a real place.">
         <PlaceInput id="admin-loc" maxLength={120} value={form.location} placeholder="Doheny State Beach" onChange={v => set('location', v)}
-          onPick={p => setForm(f => ({ ...f, location: p.name.slice(0, 120), address: p.address, place_id: p.placeId }))} />
+          onPick={p => setForm(f => ({ ...f, location: p.name.slice(0, 120), address: p.address, place_id: p.placeId, venue: p.lat != null ? { lat: p.lat, lng: p.lng } : null, venueFresh: true, meet: { lat: null, lng: null, note: f.meet?.note || '' } }))} />
       </Field>
       <Field label="Street address" hint={form.place_id ? '✓ Verified address. Used for the map and directions.' : 'Used for the map and directions'}>
         <PlaceInput id="admin-addr" value={form.address || ''} placeholder="25300 Dana Point Harbor Dr, Dana Point, CA 92629"
-          onChange={v => setForm(f => ({ ...f, address: v, place_id: null }))}
-          onPick={p => setForm(f => ({ ...f, address: p.address, place_id: p.placeId, location: f.location || p.name.slice(0, 120) }))} />
+          onChange={v => setForm(f => ({ ...f, address: v, place_id: null, venue: null }))}
+          onPick={p => setForm(f => ({ ...f, address: p.address, place_id: p.placeId, location: f.location || p.name.slice(0, 120), venue: p.lat != null ? { lat: p.lat, lng: p.lng } : null, venueFresh: true }))} />
       </Field>
+      <MeetingSpotField venue={form.venue} value={form.meet} onChange={v => set('meet', v)} />
       <CoverPhotoInput value={form.cover_url || ''} onChange={v => set('cover_url', v)} folder="events" />
       <Field label="Description"><textarea className="form-input" rows={5} value={form.description || ''} onChange={e => set('description', e.target.value)} placeholder="What we're doing, what to bring, where to meet" /></Field>
       <Row>

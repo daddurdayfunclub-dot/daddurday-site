@@ -468,3 +468,12 @@ label:focus-within .switch { outline: 3px solid var(--brand-orange); outline-off
 .place-list li[role="option"] span span { display: block; font-size: 13px; color: var(--brand-slate); }
 .place-list li.active, .place-list li[role="option"]:hover { background: var(--brand-sand); }
 .place-powered { padding: 6px 12px 4px; font-size: 11px; color: var(--brand-slate); text-align: right; }
+.events-map, .event-map, .meet-map { width: 100%; border-radius: var(--radius); border: 1px solid var(--border-subtle); background: var(--surface-muted); }
+.meet-map { height: 280px; cursor: crosshair; }
+.map-card { font-family: var(--font-body); max-width: 260px; }
+.map-card a { display: block; padding: 6px 2px; color: var(--brand-navy); text-decoration: none; border-bottom: 1px solid var(--border-subtle); }
+.map-card a:last-child { border-bottom: 0; }
+.map-card strong { display: block; font-size: 15px; line-height: 1.25; margin: 2px 0; }
+.map-card span { display: block; font-size: 13px; color: var(--brand-slate); }
+.map-card .map-card-when { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--accent-text); }
+.directions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
