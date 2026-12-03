@@ -1,5 +1,5 @@
-import { useState, useEffect, lazy, Suspense } from 'react'
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { useState, useEffect, useLayoutEffect, useRef, lazy, Suspense } from 'react'
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigationType } from 'react-router-dom'
 import { track } from './lib/track'
 import { AuthProvider, useAuth } from './lib/AuthContext'
 import Nav from './components/Nav'
@@ -47,16 +47,51 @@ const TITLES = {
   '/terms': 'Terms and Event Waiver | Daddurday Fun Club'
 }
 
-// On every page change: set the tab title, jump to the top (unless it's a
-// #section link), and record a page view.
+// On every page change: set the tab title, start at the top (or at a #section),
+// and record a page view. Going Back returns to where you were on the previous page.
+// Filter changes on the same page (like ?category=) keep your place.
+const scrollMemory = {}
+function jumpTo(y) {
+  const root = document.documentElement
+  const prev = root.style.scrollBehavior
+  root.style.scrollBehavior = 'auto' // the site scrolls smoothly for in-page links; page changes should jump
+  window.scrollTo(0, y)
+  root.style.scrollBehavior = prev
+}
 function RouteEffects() {
-  const { pathname, hash } = useLocation()
+  const { pathname, hash, key } = useLocation()
+  const navType = useNavigationType()
+  const keyRef = useRef(key)
+  const prevPath = useRef(null)
+
   useEffect(() => {
+    try { window.history.scrollRestoration = 'manual' } catch { /* older browsers */ }
+    const onScroll = () => { scrollMemory[keyRef.current] = window.scrollY }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+
+  useLayoutEffect(() => {
+    keyRef.current = key
+    const newPage = prevPath.current !== pathname
+    prevPath.current = pathname
     if (TITLES[pathname]) document.title = TITLES[pathname]
-    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView()
-    else window.scrollTo(0, 0)
-    track('page_view')
-  }, [pathname, hash])
+    if (hash) { document.getElementById(hash.slice(1))?.scrollIntoView(); return }
+    const saved = scrollMemory[key]
+    if (navType === 'POP' && saved != null) {
+      // Wait for the page to be tall enough (events load in), then restore
+      const until = Date.now() + 1500
+      const restore = () => {
+        if (document.documentElement.scrollHeight >= saved + window.innerHeight || Date.now() > until) jumpTo(saved)
+        else requestAnimationFrame(restore)
+      }
+      restore()
+      return
+    }
+    if (newPage) jumpTo(0)
+  }, [key]) // eslint-disable-line
+
+  useEffect(() => { track('page_view') }, [pathname])
   return null
 }
 
