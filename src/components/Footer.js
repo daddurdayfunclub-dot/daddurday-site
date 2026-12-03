@@ -13,7 +13,7 @@ export default function Footer() {
         <nav aria-label="Footer" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <Link to="/events">Events</Link>
           <Link to="/activities">Activities</Link>
-          <Link to="/blog">Journal</Link>
+          <Link to="/journal">Journal</Link>
           <Link to="/code-of-conduct">Code of conduct</Link>
           <Link to="/privacy">Privacy</Link>
           <Link to="/terms">Terms and waiver</Link>

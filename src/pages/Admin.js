@@ -382,7 +382,7 @@ function PostEditor({ initial, defaultAuthor, onClose, onSaved }) {
   return (
     <EditorModal wide title={initial.id ? 'Edit post' : 'New post'} onClose={onClose}>
       <Field label="Title *"><input className="form-input" value={form.title} onChange={e => { set('title', e.target.value); if (!slugTouched) set('slug', slugify(e.target.value)) }} /></Field>
-      <Field label="Web address *" hint={`daddurday.com/blog/${form.slug || 'your-post'}`}><input className="form-input" value={form.slug} onChange={e => { setSlugTouched(true); set('slug', e.target.value) }} /></Field>
+      <Field label="Web address *" hint={`daddurday.com/journal/${form.slug || 'your-post'}`}><input className="form-input" value={form.slug} onChange={e => { setSlugTouched(true); set('slug', e.target.value) }} /></Field>
       <Field label="Category"><input className="form-input" value={form.category || ''} onChange={e => set('category', e.target.value)} placeholder="Camping, Build Together, Our Story..." /></Field>
       <CoverPhotoInput value={form.cover_url} onChange={v => set('cover_url', v)} folder="blog" />
       <Field label="Short summary" hint="Shown on the blog list and in link previews"><textarea className="form-input" rows={2} value={form.excerpt || ''} onChange={e => set('excerpt', e.target.value)} /></Field>
@@ -443,7 +443,7 @@ function BlogAdmin({ toast, defaultAuthor }) {
             </div>
           </div>
           <div style={{ display: 'flex', gap: 6 }}>
-            <Link className="btn btn-secondary btn-sm" to={`/blog/${p.slug}`}>View</Link>
+            <Link className="btn btn-secondary btn-sm" to={`/journal/${p.slug}`}>View</Link>
             {(isAdminLevel(me) || !p.published) && <button className="btn btn-secondary btn-sm" onClick={() => setEditing(p)}>{!p.published && p.created_by !== me.id ? 'Review' : 'Edit'}</button>}
             {(isAdminLevel(me) || !p.published) && <ConfirmButton onConfirm={() => remove(p)} />}
           </div>
@@ -572,7 +572,7 @@ function TribesAdmin({ toast }) {
   const [recommend, setRecommend] = useState(null) // { member, to, why }
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from('tribes').select('*').order('sort_order')
+    const { data } = await supabase.from('tribes').select('*').order('name')
     const visible = isAdminLevel(me) ? (data || []) : (data || []).filter(t => t.id === me.tribe_id)
     setTribes(visible)
     setSel(s => s && visible.some(t => t.id === s) ? s : visible[0]?.id || null)

@@ -66,7 +66,7 @@ export default function Nav({ onSignupClick, onLoginClick }) {
         <nav id="mobile-menu" className="mobile-menu" aria-label="Menu">
           {member?.tribe && <Link to={`/tribes/${member.tribe.slug}`}>My tribe · {member.tribe.name}</Link>}
           {LINKS.map(([to, label]) => <Link key={to} to={to}>{label}</Link>)}
-          <Link to="/blog">Journal</Link>
+          <Link to="/journal">Journal</Link>
           {user ? (
             <>
               <Link to="/dashboard">My dashboard</Link>

@@ -7,7 +7,6 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
 import { MONTHS, birthYearOptions, ageLabel } from '../lib/kids'
 
-const box = { background: '#fff', borderRadius: 14, border: '1px solid var(--border)', padding: 24, marginBottom: 14 }
 
 function KidRow({ kid, onSaved, onDeleted }) {
   const [editing, setEditing] = useState(!kid.id)
@@ -44,10 +43,10 @@ function KidRow({ kid, onSaved, onDeleted }) {
 
   if (!editing) {
     return (
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', background: 'var(--gray)', borderRadius: 9, marginBottom: 8 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0', borderBottom: '1px solid var(--border-subtle)' }}>
         <div style={{ flex: 1 }}>
-          <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--navy)' }}>{kid.name || 'Kid'}</div>
-          <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+          <div style={{ fontWeight: 600, fontSize: 16 }}>{kid.name || 'Kid'}</div>
+          <div style={{ fontSize: 14, color: 'var(--brand-slate)' }}>
             {ageLabel(kid)}{kid.birth_year ? ` · born ${kid.birth_month ? MONTHS[kid.birth_month - 1] + ' ' : ''}${kid.birth_year}` : ' · add a birth year so ages stay right'}
           </div>
         </div>
@@ -57,7 +56,7 @@ function KidRow({ kid, onSaved, onDeleted }) {
   }
 
   return (
-    <div style={{ padding: 14, border: '1.5px solid var(--amber)', borderRadius: 9, marginBottom: 8 }}>
+    <div style={{ padding: 16, border: '1px solid var(--brand-navy)', borderRadius: 'var(--radius)', margin: '8px 0' }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr)', gap: 8 }}>
         <div className="form-group" style={{ marginBottom: 0 }}>
           <label className="form-label">Name</label>
@@ -84,7 +83,7 @@ function KidRow({ kid, onSaved, onDeleted }) {
         <div style={{ flex: 1 }} />
         {kid.id && (
           <button className="btn btn-sm" onClick={() => (confirmDelete ? remove() : setConfirmDelete(true))}
-            style={{ background: confirmDelete ? 'var(--red)' : 'var(--red-bg)', color: confirmDelete ? '#fff' : 'var(--red)' }}>
+            style={{ background: confirmDelete ? 'var(--error)' : 'transparent', color: confirmDelete ? '#fff' : 'var(--error)', border: '1px solid var(--error)' }}>
             {confirmDelete ? 'Confirm remove' : 'Remove'}
           </button>
         )}
@@ -116,7 +115,7 @@ export default function ProfileEditor() {
     }).eq('id', user.id)
     setSaving(false)
     if (error) setMsg(error.message)
-    else { setMsg('Saved ✓'); refreshMemberData(); setTimeout(() => setMsg(''), 2500) }
+    else { setMsg('Saved'); refreshMemberData(); setTimeout(() => setMsg(''), 2500) }
   }
 
   async function handleDelete() {
@@ -131,8 +130,8 @@ export default function ProfileEditor() {
 
   return (
     <div style={{ maxWidth: 640 }}>
-      <div style={box}>
-        <div style={{ fontWeight: 600, fontSize: 16, color: 'var(--navy)', marginBottom: 16 }}>Your profile</div>
+      <div className="panel">
+        <div className="panel-title" style={{ marginBottom: 16 }}>Your profile</div>
         <div className="form-group"><label className="form-label">First name</label>
           <input className="form-input" maxLength={60} value={form.first_name} onChange={e => setForm(f => ({ ...f, first_name: e.target.value }))} /></div>
         <div className="form-group"><label className="form-label">City / neighborhood</label>
@@ -144,36 +143,36 @@ export default function ProfileEditor() {
             <textarea className="form-input" rows={3} maxLength={500} value={form.bio} onChange={e => setForm(f => ({ ...f, bio: e.target.value }))} placeholder="Shown on your tribe page. Who you are, your kids' ages, your favorite Saturday." /></div>
         )}
         <div className="form-group"><label className="form-label">Home tribe</label>
-          <div style={{ fontSize: 14, padding: '4px 0' }}>{member?.tribe ? <a href={`/tribes/${member.tribe.slug}`}>{member.tribe.name}</a> : 'None yet. Pick one on the Tribes page.'} <span style={{ color: 'var(--muted)' }}>· To change it, use "Ask to move here" on the other tribe's page.</span></div></div>
+          <div style={{ fontSize: 15, padding: '4px 0' }}>{member?.tribe ? <a href={`/tribes/${member.tribe.slug}`} style={{ color: 'var(--accent-text)', fontWeight: 600 }}>{member.tribe.name}</a> : <a href="/tribes" style={{ color: 'var(--accent-text)' }}>None yet. Pick one</a>}<div style={{ color: 'var(--brand-slate)', fontSize: 14, marginTop: 2 }}>Moving? Open the other tribe's page and tap "Ask to move here."</div></div></div>
         <div className="form-group"><label className="form-label">Email</label>
-          <div style={{ fontSize: 14, color: 'var(--muted)', padding: '4px 0' }}>{user?.email}</div></div>
+          <div style={{ fontSize: 15, color: 'var(--brand-slate)', padding: '4px 0' }}>{user?.email}</div></div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <button className="btn btn-primary" onClick={saveProfile} disabled={saving}>{saving ? 'Saving...' : 'Save profile'}</button>
-          {msg && <span style={{ fontSize: 13, color: msg.startsWith('Saved') ? 'var(--green)' : 'var(--red)' }}>{msg}</span>}
+          {msg && <span role="status" style={{ fontSize: 14, fontWeight: 600, color: msg.startsWith('Saved') ? 'var(--success)' : 'var(--error)' }}>{msg}</span>}
         </div>
       </div>
 
-      <div style={box}>
-        <div style={{ fontWeight: 600, fontSize: 16, color: 'var(--navy)', marginBottom: 4 }}>Your kids</div>
-        <div style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 16 }}>Only you and club admins see names. Other dads see ages only.</div>
+      <div className="panel">
+        <div className="panel-title">Your kids</div>
+        <div className="panel-sub">Only you and club admins see names. Other dads see ages only.</div>
         {kids.map(k => <KidRow key={k.id} kid={k} onSaved={refreshMemberData} onDeleted={refreshMemberData} />)}
         {adding
           ? <KidRow kid={{}} onSaved={() => { setAdding(false); refreshMemberData() }} onDeleted={() => setAdding(false)} />
-          : <button className="btn btn-secondary btn-sm" onClick={() => setAdding(true)}>+ Add a kid</button>}
+          : <button className="btn btn-secondary btn-sm" style={{ marginTop: 12 }} onClick={() => setAdding(true)}>Add a kid</button>}
       </div>
 
-      <div style={{ ...box, borderColor: 'var(--red-bg)' }}>
-        <div style={{ fontWeight: 600, fontSize: 16, color: 'var(--navy)', marginBottom: 4 }}>Delete account</div>
-        <div style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 12 }}>Permanently removes your profile, kids, RSVPs and saved activities. This can't be undone.</div>
+      <div className="panel">
+        <div className="panel-title">Delete account</div>
+        <div className="panel-sub">Permanently removes your profile, kids, RSVPs and saved activities. This can't be undone.</div>
         {deleteStep === 0 ? (
-          <button className="btn btn-sm" style={{ background: 'var(--red-bg)', color: 'var(--red)' }} onClick={() => setDeleteStep(1)}>Delete my account</button>
+          <button className="btn btn-sm" style={{ background: 'transparent', color: 'var(--error)', border: '1px solid var(--error)' }} onClick={() => setDeleteStep(1)}>Delete my account</button>
         ) : (
           <div>
             <label className="form-label" htmlFor="confirm-delete">Type DELETE to confirm</label>
             <div style={{ display: 'flex', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
               <input id="confirm-delete" className="form-input" style={{ maxWidth: 200 }} value={deleteText} onChange={e => setDeleteText(e.target.value)} />
               <button className="btn btn-sm" disabled={deleteText !== 'DELETE'} onClick={handleDelete}
-                style={{ background: 'var(--red)', color: '#fff', opacity: deleteText === 'DELETE' ? 1 : 0.4 }}>Permanently delete</button>
+                style={{ background: 'var(--error)', color: '#fff', opacity: deleteText === 'DELETE' ? 1 : 0.4 }}>Permanently delete</button>
               <button className="btn btn-secondary btn-sm" onClick={() => { setDeleteStep(0); setDeleteText('') }}>Cancel</button>
             </div>
             {deleteError && <p className="form-error" style={{ marginTop: 8 }}>{deleteError}</p>}
