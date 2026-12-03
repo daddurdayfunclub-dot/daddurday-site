@@ -14,13 +14,16 @@ import { ROLES, ROLE_INFO, roleOf, isOwner, isAdminLevel, isChief, isStaff } fro
 import RichEditor from '../components/RichEditor'
 import CoverPhotoInput from '../components/CoverPhotoInput'
 import { looksLikeHtml, legacyTextToHtml, sectionsToHtml } from '../lib/richText'
+import { CategoryTile } from '../components/CategoryIcon'
+import { Lock, Plus } from 'lucide-react'
 
 const EVENT_CATEGORIES = CATEGORY_LIST
 const ACTIVITY_CATEGORIES = CATEGORY_LIST
 const TABS = [
   { id: 'events', label: 'Events', staff: true },
-  { id: 'blog', label: 'Blog', staff: true },
+  { id: 'blog', label: 'Journal', staff: true },
   { id: 'activities', label: 'Activities', staff: true },
+  { id: 'tribes', label: 'Tribes', staff: true },
   { id: 'members', label: 'Members', staff: false },
   { id: 'stats', label: 'Stats', staff: false },
 ]
@@ -95,7 +98,8 @@ function ConfirmButton({ label = 'Delete', confirmLabel = 'Confirm delete', onCo
   )
 }
 
-const card = { background: '#fff', border: '1px solid var(--border)', borderRadius: 12, padding: '14px 18px', marginBottom: 10 }
+const card = { background: 'var(--surface-white)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius)', padding: '14px 18px', marginBottom: 10 }
+const pill = active => ({ background: active ? 'var(--brand-navy)' : 'transparent', color: active ? 'var(--brand-sand)' : 'var(--brand-navy)', border: '1px solid', borderColor: active ? 'var(--brand-navy)' : 'var(--border-subtle)' })
 
 // ---------- Events ----------
 
@@ -156,10 +160,9 @@ function EventEditor({ initial, onClose, onSaved }) {
         <Field label="Max spots" hint="Families. Blank = no limit"><input className="form-input" type="number" min="1" value={form.max_spots} onChange={e => set('max_spots', e.target.value)} /></Field>
         <Field label="Kids' ages from"><input className="form-input" type="number" min="0" max="18" value={form.age_min} onChange={e => set('age_min', e.target.value)} /></Field>
         <Field label="to"><input className="form-input" type="number" min="0" max="18" value={form.age_max} onChange={e => set('age_max', e.target.value)} /></Field>
-        <Field label="Emoji"><input className="form-input" value={form.image_emoji} onChange={e => set('image_emoji', e.target.value)} maxLength={4} /></Field>
       </Row>
       <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14, marginBottom: 20, cursor: 'pointer' }}>
-        <input type="checkbox" checked={!!form.is_active} onChange={e => set('is_active', e.target.checked)} style={{ accentColor: 'var(--amber)', width: 18, height: 18 }} />
+        <input type="checkbox" checked={!!form.is_active} onChange={e => set('is_active', e.target.checked)} style={{ accentColor: 'var(--brand-navy)', width: 20, height: 20 }} />
         Show this event on the website
       </label>
       <button className="btn btn-primary btn-full btn-lg" onClick={save} disabled={saving}>{saving ? <span className="spinner" /> : 'Save event'}</button>
@@ -204,12 +207,12 @@ function Attendees({ event, onClose, onChanged }) {
     <EditorModal title={`Who's coming`} onClose={onClose}>
       <div style={{ fontWeight: 600, color: 'var(--navy)', marginTop: -12 }}>{event.title}</div>
       <div style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 16 }}>{fmtDate(event.event_date)} · {event.location}</div>
-      {rows === null ? <div className="loading-center"><div className="spinner" style={{ borderTopColor: 'var(--navy)' }} /></div> : (
+      {rows === null ? <div className="loading-center"><div className="spinner"  /></div> : (
         <>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8, marginBottom: 16 }}>
             {[['Families', totals.families + (event.max_spots ? ` / ${event.max_spots}` : '')], ['Adults', totals.adults], ['Kids', totals.kids]].map(([l, v]) => (
-              <div key={l} style={{ background: 'var(--gray)', borderRadius: 10, padding: 12, textAlign: 'center' }}>
-                <div className="bebas" style={{ fontSize: 26, color: 'var(--navy)' }}>{v}</div>
+              <div key={l} style={{ background: 'var(--brand-sand)', borderRadius: 'var(--radius)', padding: 12, textAlign: 'center' }}>
+                <div className="display" style={{ fontSize: 28 }}>{v}</div>
                 <div style={{ fontSize: 11, color: 'var(--muted)' }}>{l}</div>
               </div>
             ))}
@@ -245,12 +248,16 @@ function EventsAdmin({ toast }) {
   const [editing, setEditing] = useState(null)
   const [viewing, setViewing] = useState(null)
   const [showPast, setShowPast] = useState(false)
+  const [pending, setPending] = useState([])
 
   const load = useCallback(async () => {
-    let q = supabase.from('events').select('*').order('event_date', { ascending: true })
+    let q = supabase.from('events').select('*').neq('approval_status', 'pending').order('event_date', { ascending: true })
     if (!isAdminLevel(me)) q = q.eq('created_by', me.id)
     const { data } = await q
     setEvents(data || [])
+    // Member-proposed events waiting for an OK (admins and chiefs review)
+    const { data: p } = await supabase.from('events').select('*').eq('approval_status', 'pending').order('created_at', { ascending: true })
+    setPending((p || []).filter(e => isAdminLevel(me) || isChief(me) || e.created_by === me.id))
     const { data: r } = await supabase.from('rsvps').select('event_id, kid_count, kid_ids')
     const c = {}
     ;(r || []).forEach(x => {
@@ -266,12 +273,16 @@ function EventsAdmin({ toast }) {
     const { error } = await supabase.from('events').update({ is_active: !ev.is_active }).eq('id', ev.id)
     if (!error) { toast(ev.is_active ? 'Event hidden from the website' : 'Event is live on the website'); load() }
   }
+  async function review(ev, status) {
+    const { error } = await supabase.from('events').update({ approval_status: status, reviewed_by: me.id, reviewed_at: new Date().toISOString() }).eq('id', ev.id)
+    if (error) toast(error.message, 'error'); else { toast(status === 'approved' ? 'Approved. It is live.' : 'Declined'); load() }
+  }
   async function remove(ev) {
     const { error } = await supabase.from('events').delete().eq('id', ev.id)
     if (error) toast(error.message, 'error'); else { toast('Event deleted'); load() }
   }
 
-  if (!events) return <div className="loading-center"><div className="spinner" style={{ borderTopColor: 'var(--navy)' }} /></div>
+  if (!events) return <div className="loading-center"><div className="spinner"  /></div>
   const now = new Date()
   const upcoming = events.filter(e => new Date(e.event_date) >= now)
   const past = events.filter(e => new Date(e.event_date) < now).reverse()
@@ -279,12 +290,31 @@ function EventsAdmin({ toast }) {
 
   return (
     <div>
+      {pending.length > 0 && (
+        <div style={{ ...card, borderLeft: '4px solid var(--brand-orange)', padding: 20, marginBottom: 24 }}>
+          <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 4 }}>Waiting for approval ({pending.length})</div>
+          <div style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 12 }}>Proposed by members. Approving publishes the event and opens RSVPs.</div>
+          {pending.map(ev => (
+            <div key={ev.id} style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', padding: '12px 0', borderTop: '1px solid var(--border)' }}>
+              <div style={{ flex: 1, minWidth: 200 }}>
+                <div style={{ fontWeight: 600 }}>{ev.title}</div>
+                <div style={{ fontSize: 12, color: 'var(--muted)' }}>{ev.category} · {fmtDate(ev.event_date)} · {ev.location}</div>
+              </div>
+              <Link to={`/events/${ev.id}`} className="btn btn-secondary btn-sm">View</Link>
+              {(isAdminLevel(me) || isChief(me)) && <>
+                <button className="btn btn-primary btn-sm" onClick={() => review(ev, 'approved')}>Approve</button>
+                <button className="btn btn-secondary btn-sm" onClick={() => review(ev, 'declined')}>Decline</button>
+              </>}
+            </div>
+          ))}
+        </div>
+      )}
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 16 }}>
-        <button className="btn btn-primary" onClick={() => setEditing({})}>+ New event</button>
+        <button className="btn btn-primary" onClick={() => setEditing({})}><Plus size={18} strokeWidth={2} /> New event</button>
         <div style={{ flex: 1 }} />
         {[['Upcoming', false, upcoming.length], ['Past', true, past.length]].map(([l, v, n]) => (
           <button key={l} className="btn btn-sm" onClick={() => setShowPast(v)}
-            style={{ background: showPast === v ? 'var(--navy)' : '#fff', color: showPast === v ? 'var(--amber)' : 'var(--muted)', border: '1.5px solid', borderColor: showPast === v ? 'var(--navy)' : 'var(--border)' }}>{l} ({n})</button>
+            style={pill(showPast === v)}>{l} ({n})</button>
         ))}
       </div>
       {list.length === 0 && <div style={{ ...card, textAlign: 'center', color: 'var(--muted)', padding: 40 }}>{showPast ? 'No past events.' : 'No upcoming events. Create one!'}</div>}
@@ -292,7 +322,7 @@ function EventsAdmin({ toast }) {
         const c = counts[ev.id] || { families: 0, kids: 0 }
         return (
           <div key={ev.id} style={{ ...card, display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap', opacity: ev.is_active ? 1 : 0.6 }}>
-            <div style={{ fontSize: 28 }}>{ev.image_emoji}</div>
+            <CategoryTile category={ev.category} size={48} />
             <div style={{ flex: 1, minWidth: 200 }}>
               <div style={{ fontWeight: 600, color: 'var(--navy)' }}>
                 {ev.title} {!ev.is_active && <span className="badge badge-red" style={{ marginLeft: 6 }}>Hidden</span>}
@@ -354,7 +384,7 @@ function PostEditor({ initial, defaultAuthor, onClose, onSaved }) {
   return (
     <EditorModal wide title={initial.id ? 'Edit post' : 'New post'} onClose={onClose}>
       <Field label="Title *"><input className="form-input" value={form.title} onChange={e => { set('title', e.target.value); if (!slugTouched) set('slug', slugify(e.target.value)) }} /></Field>
-      <Field label="Web address *" hint={`daddurday.com/blog/${form.slug || 'your-post'}`}><input className="form-input" value={form.slug} onChange={e => { setSlugTouched(true); set('slug', e.target.value) }} /></Field>
+      <Field label="Web address *" hint={`daddurday.com/journal/${form.slug || 'your-post'}`}><input className="form-input" value={form.slug} onChange={e => { setSlugTouched(true); set('slug', e.target.value) }} /></Field>
       <Field label="Category"><input className="form-input" value={form.category || ''} onChange={e => set('category', e.target.value)} placeholder="Camping, Build Together, Our Story..." /></Field>
       <CoverPhotoInput value={form.cover_url} onChange={v => set('cover_url', v)} folder="blog" />
       <Field label="Short summary" hint="Shown on the blog list and in link previews"><textarea className="form-input" rows={2} value={form.excerpt || ''} onChange={e => set('excerpt', e.target.value)} /></Field>
@@ -399,7 +429,7 @@ function BlogAdmin({ toast, defaultAuthor }) {
     if (error) toast(error.message, 'error'); else { toast('Post deleted'); load() }
   }
 
-  if (!posts) return <div className="loading-center"><div className="spinner" style={{ borderTopColor: 'var(--navy)' }} /></div>
+  if (!posts) return <div className="loading-center"><div className="spinner"  /></div>
   return (
     <div>
       <button className="btn btn-primary" style={{ marginBottom: 16 }} onClick={() => setEditing({})}>+ New post</button>
@@ -415,7 +445,7 @@ function BlogAdmin({ toast, defaultAuthor }) {
             </div>
           </div>
           <div style={{ display: 'flex', gap: 6 }}>
-            <Link className="btn btn-secondary btn-sm" to={`/blog/${p.slug}`}>View</Link>
+            <Link className="btn btn-secondary btn-sm" to={`/journal/${p.slug}`}>View</Link>
             {(isAdminLevel(me) || !p.published) && <button className="btn btn-secondary btn-sm" onClick={() => setEditing(p)}>{!p.published && p.created_by !== me.id ? 'Review' : 'Edit'}</button>}
             {(isAdminLevel(me) || !p.published) && <ConfirmButton onConfirm={() => remove(p)} />}
           </div>
@@ -510,7 +540,7 @@ function ActivitiesAdmin({ toast }) {
     if (error) toast(error.message, 'error'); else { toast('Activity deleted'); load() }
   }
 
-  if (!items) return <div className="loading-center"><div className="spinner" style={{ borderTopColor: 'var(--navy)' }} /></div>
+  if (!items) return <div className="loading-center"><div className="spinner"  /></div>
   return (
     <div>
       <button className="btn btn-primary" style={{ marginBottom: 16 }} onClick={() => setEditing({})}>+ New activity</button>
@@ -531,6 +561,214 @@ function ActivitiesAdmin({ toast }) {
   )
 }
 
+// ---------- Tribes ----------
+
+function TribesAdmin({ toast }) {
+  const { member: me } = useAuth()
+  const [tribes, setTribes] = useState(null)
+  const [sel, setSel] = useState(null)
+  const [form, setForm] = useState(null)
+  const [people, setPeople] = useState([])
+  const [moves, setMoves] = useState([])
+  const [waitlist, setWaitlist] = useState([])
+  const [recommend, setRecommend] = useState(null) // { member, to, why }
+
+  const load = useCallback(async () => {
+    const { data } = await supabase.from('tribes').select('*').order('name')
+    const visible = isAdminLevel(me) ? (data || []) : (data || []).filter(t => t.id === me.tribe_id)
+    setTribes(visible)
+    setSel(s => s && visible.some(t => t.id === s) ? s : visible[0]?.id || null)
+    const { data: mv } = await supabase.from('tribe_move_requests')
+      .select('*, who:members!tribe_move_requests_member_id_fkey(first_name, email), from:tribes!tribe_move_requests_from_tribe_fkey(name), to:tribes!tribe_move_requests_to_tribe_fkey(name, id)')
+      .eq('status', 'pending').order('created_at')
+    setMoves(mv || [])
+    if (isAdminLevel(me)) {
+      const { data: wl } = await supabase.from('tribe_interest').select('*, tribe:tribes(name)').order('created_at', { ascending: false })
+      setWaitlist(wl || [])
+    }
+  }, [me])
+  useEffect(() => { load() }, [load])
+
+  useEffect(() => {
+    const t = (tribes || []).find(x => x.id === sel)
+    setForm(t ? { ...t } : null)
+    if (!t) return
+    supabase.from('members').select('id, first_name, email, city, created_at, role').eq('tribe_id', t.id).order('created_at', { ascending: false })
+      .then(({ data }) => setPeople(data || []))
+  }, [sel, tribes])
+
+  async function save() {
+    const row = { tagline: form.tagline || null, description: form.description || null, cover_url: form.cover_url || null }
+    if (isAdminLevel(me)) Object.assign(row, { name: form.name, region: form.region, state: form.state || null, country: form.country || 'United States', status: form.status })
+    const { error } = await supabase.from('tribes').update(row).eq('id', form.id)
+    if (error) toast(error.message, 'error'); else { toast('Tribe page saved'); load() }
+  }
+  async function addTribe() {
+    const name = window.prompt('New tribe name (city or region)')
+    if (!name) return
+    const slug = slugify(name)
+    const { error } = await supabase.from('tribes').insert({ name: name.trim(), slug, status: 'planned', sort_order: 50 })
+    if (error) toast(error.message, 'error'); else { toast(`${name} added as a planned tribe`); load() }
+  }
+  async function review(id, approve) {
+    const { error } = await supabase.rpc('review_tribe_move', { request_id: id, approve })
+    if (error) toast(error.message, 'error'); else { toast(approve ? 'Move approved' : 'Move declined'); load() }
+  }
+  async function sendRecommend() {
+    const to = tribes.find(t => t.id === recommend.to) || (await supabase.from('tribes').select('slug').eq('id', recommend.to).single()).data
+    const { error } = await supabase.rpc('request_tribe_move', { target: recommend.member.id, to_slug: to.slug, why: recommend.why })
+    if (error) toast(error.message, 'error'); else { toast('Recommendation sent for review'); setRecommend(null); load() }
+  }
+
+  if (!tribes) return <div className="loading-center"><div className="spinner" /></div>
+  if (!tribes.length) return <p style={{ color: 'var(--muted)' }}>You aren't assigned to a tribe yet. Ask an admin to set your home tribe.</p>
+  const fresh = d => Date.now() - new Date(d).getTime() < 14 * 864e5
+  const myMoves = moves.filter(m => isAdminLevel(me) || m.to?.id === me.tribe_id || m.from_tribe === me.tribe_id)
+
+  return (
+    <div>
+      {myMoves.length > 0 && (
+        <div style={{ ...card, borderLeft: '4px solid var(--brand-orange)', padding: 20, marginBottom: 24 }}>
+          <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 8 }}>Tribe move requests ({myMoves.length})</div>
+          {myMoves.map(m => (
+            <div key={m.id} style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', padding: '10px 0', borderTop: '1px solid var(--border)' }}>
+              <div style={{ flex: 1, minWidth: 220 }}>
+                <div style={{ fontWeight: 600 }}>{m.who?.first_name} · {m.from?.name || 'No tribe'} → {m.to?.name}</div>
+                <div style={{ fontSize: 12, color: 'var(--muted)' }}>{m.requested_by === m.member_id ? 'Asked by the member' : 'Recommended by a chief'}{m.reason ? ` · "${m.reason}"` : ''} · {fmtDate(m.created_at)}</div>
+              </div>
+              {(isAdminLevel(me) || m.to?.id === me.tribe_id) && m.member_id !== me.id && <>
+                <button className="btn btn-primary btn-sm" onClick={() => review(m.id, true)}>Approve</button>
+                <button className="btn btn-secondary btn-sm" onClick={() => review(m.id, false)}>Decline</button>
+              </>}
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 20, alignItems: 'center' }}>
+        {tribes.map(t => (
+          <button key={t.id} className="btn btn-sm" onClick={() => setSel(t.id)}
+            style={pill(sel === t.id)}>
+            {t.name}{t.status !== 'live' ? ' (planned)' : ''}
+          </button>
+        ))}
+        {isAdminLevel(me) && <button className="btn btn-secondary btn-sm" onClick={addTribe}>+ Add tribe</button>}
+      </div>
+
+      {form && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 20, alignItems: 'start' }}>
+          <div style={{ ...card, padding: 20 }}>
+            <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 12 }}>Tribe page</div>
+            {isAdminLevel(me) && (
+              <Row>
+                <Field label="Name"><input className="form-input" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} /></Field>
+                <Field label="Region" hint="Shown on cards, e.g. Coastal California"><input className="form-input" value={form.region || ''} onChange={e => setForm(f => ({ ...f, region: e.target.value }))} /></Field>
+                <Field label="State / province" hint="Used for the tribe filter"><input className="form-input" maxLength={60} value={form.state || ''} onChange={e => setForm(f => ({ ...f, state: e.target.value }))} /></Field>
+                <Field label="Country"><input className="form-input" maxLength={60} value={form.country || 'United States'} onChange={e => setForm(f => ({ ...f, country: e.target.value }))} /></Field>
+                <Field label="Status"><select className="form-select" value={form.status} onChange={e => setForm(f => ({ ...f, status: e.target.value }))}><option value="live">Live</option><option value="planned">Planned (waitlist)</option></select></Field>
+              </Row>
+            )}
+            <Field label="Tagline" hint="One line under the tribe name"><input className="form-input" maxLength={160} value={form.tagline || ''} onChange={e => setForm(f => ({ ...f, tagline: e.target.value }))} /></Field>
+            <Field label="About the tribe"><textarea className="form-input" rows={5} maxLength={4000} value={form.description || ''} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} placeholder="Where you meet, what you like to do, what a first Saturday looks like." /></Field>
+            <CoverPhotoInput value={form.cover_url || ''} onChange={v => setForm(f => ({ ...f, cover_url: v }))} folder="tribes" />
+            <div style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 12 }}>The cover is where local flavor lives: your coastline, your skyline, your park.</div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button className="btn btn-primary" onClick={save}>Save</button>
+              <Link to={`/tribes/${form.slug}`} className="btn btn-secondary">View page</Link>
+            </div>
+          </div>
+
+          <div style={{ ...card, padding: 20 }}>
+            <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 4 }}>Members ({people.length})</div>
+            <div style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 12 }}>Newest first. "New" means joined in the last 14 days.</div>
+            {people.length === 0 ? <p style={{ fontSize: 14, color: 'var(--muted)' }}>No members yet.</p> : people.map(p => (
+              <div key={p.id} style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', padding: '10px 0', borderTop: '1px solid var(--border)' }}>
+                <div style={{ flex: 1, minWidth: 180 }}>
+                  <div style={{ fontWeight: 600 }}>{p.first_name} {fresh(p.created_at) && <span className="badge badge-amber">New</span>} {p.role !== 'member' && <span className="badge badge-navy">{ROLE_INFO[p.role]?.label}</span>}</div>
+                  <div style={{ fontSize: 12, color: 'var(--muted)' }}>{p.email} · {p.city} · joined {fmtDate(p.created_at, false)}</div>
+                </div>
+                {p.id !== me.id && <button className="btn btn-secondary btn-sm" onClick={() => setRecommend({ member: p, to: '', why: '' })}>{isAdminLevel(me) ? 'Move' : 'Recommend move'}</button>}
+              </div>
+            ))}
+          </div>
+
+          {isAdminLevel(me) && (
+            <div style={{ ...card, padding: 20 }}>
+              <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 4 }}>Waitlists ({waitlist.length})</div>
+              <div style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 12 }}>People asking for planned tribes or new cities. "Lead" means they offered to be chief.</div>
+              {waitlist.length === 0 ? <p style={{ fontSize: 14, color: 'var(--muted)' }}>No one yet.</p> : waitlist.map(w => (
+                <div key={w.id} style={{ padding: '8px 0', borderTop: '1px solid var(--border)', fontSize: 14 }}>
+                  <strong>{w.tribe?.name || w.city}</strong> · {w.email} {w.wants_to_lead && <span className="badge badge-green">Lead</span>}
+                  <div style={{ fontSize: 12, color: 'var(--muted)' }}>{fmtDate(w.created_at)}</div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {recommend && (
+        <EditorModal title={isAdminLevel(me) ? `Move ${recommend.member.first_name}` : `Recommend a move for ${recommend.member.first_name}`} onClose={() => setRecommend(null)}>
+          <Field label="To tribe">
+            <select className="form-select" value={recommend.to} onChange={e => setRecommend(r => ({ ...r, to: e.target.value }))}>
+              <option value="">Choose a live tribe</option>
+              {isAdminLevel(me)
+                ? tribes.filter(t => t.status === 'live' && t.id !== sel).map(t => <option key={t.id} value={t.id}>{t.name}</option>)
+                : <LiveTribeOptions exclude={sel} />}
+            </select>
+          </Field>
+          <Field label="Reason"><input className="form-input" maxLength={300} value={recommend.why} onChange={e => setRecommend(r => ({ ...r, why: e.target.value }))} placeholder="Moved to Austin" /></Field>
+          <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 16 }}>{isAdminLevel(me) ? 'Admins can move members directly; this is recorded in their history.' : 'An admin or the other tribe\'s chief reviews it. It\'s recorded in the member\'s history.'}</p>
+          <button className="btn btn-primary btn-full" disabled={!recommend.to} onClick={async () => {
+            if (isAdminLevel(me)) {
+              const { data: t } = await supabase.from('tribes').select('slug').eq('id', recommend.to).single()
+              const { error } = await supabase.rpc('admin_set_member_tribe', { target: recommend.member.id, tribe_slug: t.slug })
+              if (error) toast(error.message, 'error'); else { toast('Member moved'); setRecommend(null); load() }
+            } else sendRecommend()
+          }}>{isAdminLevel(me) ? 'Move member' : 'Send recommendation'}</button>
+        </EditorModal>
+      )}
+    </div>
+  )
+}
+
+function LiveTribeOptions({ exclude }) {
+  const [list, setList] = useState([])
+  useEffect(() => { supabase.from('tribes').select('id, name').eq('status', 'live').then(({ data }) => setList((data || []).filter(t => t.id !== exclude))) }, [exclude])
+  return list.map(t => <option key={t.id} value={t.id}>{t.name}</option>)
+}
+
+function MemberHistory({ person, onClose }) {
+  const [rows, setRows] = useState(null)
+  useEffect(() => {
+    supabase.from('member_audit').select('*').eq('member_id', person.id).order('created_at', { ascending: false }).limit(500).then(({ data }) => setRows(data || []))
+  }, [person.id])
+  const LABEL = { joined: 'Joined', tribe_changed: 'Tribe changed', role_changed: 'Role changed', rsvp: 'RSVP', rsvp_cancelled: 'Cancelled RSVP', rsvp_removed_by_host: 'RSVP removed by host',
+    hosted_event: 'Hosted an event', event_approved: 'Event approved', event_declined: 'Event declined', event_pending: 'Event pending',
+    move_requested: 'Asked to move', move_recommended: 'Move recommended', move_approved: 'Move approved', move_declined: 'Move declined' }
+  const describe = r => {
+    const d = r.detail || {}
+    if (r.action === 'joined') return [d.tribe && `Tribe: ${d.tribe}`, d.city && `City: ${d.city}`].filter(Boolean).join(' · ')
+    if (r.action === 'tribe_changed') return `${d.from || 'None'} → ${d.to || 'None'}`
+    if (r.action === 'role_changed') return `${d.from} → ${d.to}`
+    if (d.event) return d.event + (d.kids != null ? ` · ${d.kids} kid${d.kids === 1 ? '' : 's'}` : '')
+    if (d.to) return `To ${d.to}${d.reason ? ` · "${d.reason}"` : ''}`
+    return ''
+  }
+  return (
+    <EditorModal wide title={`History: ${person.first_name}`} onClose={onClose}>
+      <p style={{ fontSize: 13, color: 'var(--muted)', marginTop: -8, marginBottom: 12 }}>Recorded automatically and can't be edited. Visible to admins only. Attendance shows RSVPs until check-in is added.</p>
+      {rows === null ? <div className="loading-center"><div className="spinner" /></div> : rows.length === 0 ? <p>No history yet.</p> : rows.map(r => (
+        <div key={r.id} style={{ display: 'grid', gridTemplateColumns: '150px 160px 1fr', gap: 12, padding: '10px 0', borderTop: '1px solid var(--border)', fontSize: 14 }}>
+          <div style={{ color: 'var(--muted)' }}>{fmtDate(r.created_at)}</div>
+          <div style={{ fontWeight: 600 }}>{LABEL[r.action] || r.action}</div>
+          <div>{describe(r)}{r.detail?.backfilled ? <span style={{ color: 'var(--muted)' }}> (from before tracking)</span> : ''}</div>
+        </div>
+      ))}
+    </EditorModal>
+  )
+}
+
 // ---------- Members ----------
 
 function MembersAdmin({ toast }) {
@@ -538,9 +776,10 @@ function MembersAdmin({ toast }) {
   const [rows, setRows] = useState(null)
   const [query, setQuery] = useState('')
   const [pending, setPending] = useState(null) // { id, role }
+  const [history, setHistory] = useState(null)
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from('members').select('id, first_name, email, city, role, created_at, kids(id)').order('created_at', { ascending: false })
+    const { data } = await supabase.from('members').select('id, first_name, email, city, role, created_at, kids(id), tribe:tribes(name)').order('created_at', { ascending: false })
     setRows(data || [])
   }, [])
   useEffect(() => { load() }, [load])
@@ -551,7 +790,7 @@ function MembersAdmin({ toast }) {
     setPending(null)
   }
 
-  if (!rows) return <div className="loading-center"><div className="spinner" style={{ borderTopColor: 'var(--navy)' }} /></div>
+  if (!rows) return <div className="loading-center"><div className="spinner"  /></div>
   const q = query.trim().toLowerCase()
   const list = q ? rows.filter(r => [r.first_name, r.email, r.city, r.role].some(v => (v || '').toLowerCase().includes(q))) : rows
   const counts = rows.reduce((m, r) => ({ ...m, [r.role]: (m[r.role] || 0) + 1 }), {})
@@ -567,8 +806,9 @@ function MembersAdmin({ toast }) {
         <div key={r.id} style={{ ...card, display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
           <div style={{ flex: 1, minWidth: 220 }}>
             <div style={{ fontWeight: 600, color: 'var(--navy)' }}>{r.first_name}{r.id === me.id ? ' (you)' : ''}</div>
-            <div style={{ fontSize: 12, color: 'var(--muted)' }}>{r.email} · {r.city} · {r.kids?.length || 0} kid{(r.kids?.length || 0) === 1 ? '' : 's'} · joined {fmtDate(r.created_at, false)}</div>
+            <div style={{ fontSize: 12, color: 'var(--muted)' }}>{r.tribe?.name || 'No tribe'} · {r.email} · {r.city} · {r.kids?.length || 0} kid{(r.kids?.length || 0) === 1 ? '' : 's'} · joined {fmtDate(r.created_at, false)}</div>
           </div>
+          <button className="btn btn-secondary btn-sm" onClick={() => setHistory(r)}>History</button>
           {isOwner(me) ? (
             <select className="form-select" style={{ width: 150 }} value={r.role} aria-label={`Role for ${r.first_name}`}
               onChange={e => setPending({ id: r.id, name: r.first_name, role: e.target.value, from: r.role })}>
@@ -577,6 +817,7 @@ function MembersAdmin({ toast }) {
           ) : <span className="badge badge-navy">{ROLE_INFO[r.role]?.label || r.role}</span>}
         </div>
       ))}
+      {history && <MemberHistory person={history} onClose={() => setHistory(null)} />}
       {pending && (
         <EditorModal title="Change role?" onClose={() => setPending(null)}>
           <p style={{ fontSize: 15, lineHeight: 1.6, marginBottom: 8 }}>
@@ -665,8 +906,8 @@ function StatsAdmin() {
 
   const Tile = ({ id, label, value, sub }) => (
     <button onClick={() => pick(id)} aria-pressed={view === id}
-      style={{ background: '#fff', border: '1.5px solid', borderColor: view === id ? 'var(--navy)' : 'var(--border)', borderRadius: 12, padding: 16, textAlign: 'center', cursor: 'pointer', fontFamily: 'inherit' }}>
-      <div className="bebas" style={{ fontSize: 32, color: 'var(--navy)', lineHeight: 1 }}>{value}</div>
+      style={{ background: 'var(--surface-white)', border: '1px solid', borderColor: view === id ? 'var(--brand-navy)' : 'var(--border-subtle)', boxShadow: view === id ? 'inset 0 -3px 0 var(--brand-orange)' : 'none', borderRadius: 'var(--radius)', padding: 16, textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit', color: 'var(--brand-navy)' }}>
+      <div className="display" style={{ fontSize: 36, lineHeight: 1 }}>{value}</div>
       <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>{label}</div>
       {sub && <div style={{ fontSize: 11, color: 'var(--amber-dark)', marginTop: 2 }}>{sub}</div>}
     </button>
@@ -743,10 +984,10 @@ function StatsAdmin() {
       <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
         {[[7, 'Last 7 days'], [30, 'Last 30 days'], [90, 'Last 90 days']].map(([d, l]) => (
           <button key={d} className="btn btn-sm" onClick={() => setDays(d)}
-            style={{ background: days === d ? 'var(--navy)' : '#fff', color: days === d ? 'var(--amber)' : 'var(--muted)', border: '1.5px solid', borderColor: days === d ? 'var(--navy)' : 'var(--border)' }}>{l}</button>
+            style={pill(days === d)}>{l}</button>
         ))}
       </div>
-      {!data ? <div className="loading-center"><div className="spinner" style={{ borderTopColor: 'var(--navy)' }} /></div> : (
+      {!data ? <div className="loading-center"><div className="spinner"  /></div> : (
         <>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: 10, marginBottom: 16 }}>
             <Tile id="visitors" label="Visitors" value={data.sessions.length} sub={`${data.views} page views`} />
@@ -796,37 +1037,38 @@ export default function Admin() {
   const [toastMsg, setToastMsg] = useState(null)
   const toast = (msg, kind = 'success') => { setToastMsg({ msg, kind }); setTimeout(() => setToastMsg(null), 3000) }
 
-  if (loading) return <div className="loading-center"><div className="spinner" style={{ borderTopColor: 'var(--navy)' }} /></div>
+  if (loading) return <div className="loading-center"><div className="spinner"  /></div>
   if (!user) return <Navigate to="/" replace />
   if (!isStaff(member)) return (
     <div style={{ textAlign: 'center', padding: '80px 20px' }}>
-      <div style={{ fontSize: 48, marginBottom: 12 }}>🔒</div>
-      <div style={{ fontSize: 20, fontWeight: 600, color: 'var(--navy)' }}>Admins only</div>
+      <Lock size={40} strokeWidth={1.5} style={{ marginBottom: 12 }} />
+      <div className="display" style={{ fontSize: 32 }}>Organizers only</div>
       <Link to="/dashboard" className="btn btn-primary" style={{ marginTop: 20, display: 'inline-flex' }}>Back to my dashboard</Link>
     </div>
   )
 
   return (
-    <div style={{ background: 'var(--gray)', minHeight: '100vh' }}>
-      <div style={{ background: 'var(--navy)', padding: 'clamp(24px,4vw,40px) 1.5rem 0' }}>
-        <div style={{ maxWidth: 1080, margin: '0 auto' }}>
-          <div className="section-tag section-tag-dark">Admin</div>
-          <h1 className="bebas" style={{ fontSize: 'clamp(28px,5vw,40px)', color: '#fff' }}>{isChief(member) ? 'Chief tools' : 'Club headquarters'}</h1>
-          <div style={{ color: 'rgba(255,255,255,0.6)', fontSize: 14 }}>Signed in as {ROLE_INFO[roleOf(member)].label}{isChief(member) ? '. Your events go live right away; blog posts and guides go to the owner for approval.' : ''}</div>
-          <div style={{ display: 'flex', gap: 4, overflowX: 'auto', marginTop: 16 }}>
+    <div style={{ minHeight: '100vh' }}>
+      <div className="section" style={{ paddingBottom: 0 }}>
+        <div className="section-inner">
+          <div className="eyebrow slash-eyebrow">Admin · {ROLE_INFO[roleOf(member)].label}</div>
+          <h1 className="display" style={{ fontSize: 'clamp(40px,6vw,64px)', lineHeight: 1, margin: '12px 0 8px' }}>{isChief(member) ? 'Chief tools.' : 'Club headquarters.'}</h1>
+          <div style={{ color: 'var(--brand-slate)', fontSize: 15 }}>Signed in as {ROLE_INFO[roleOf(member)].label}{isChief(member) ? '. Your events go live right away. Journal posts and activity guides go to an admin for approval.' : ''}</div>
+          <div className="dash-tabs" role="tablist">
             {TABS.filter(t => t.staff || isAdminLevel(member)).map(t => (
-              <button key={t.id} onClick={() => setTab(t.id)} style={{ padding: '10px 18px', borderRadius: '8px 8px 0 0', border: 'none', cursor: 'pointer', fontFamily: 'inherit', fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap', background: tab === t.id ? 'var(--gray)' : 'rgba(255,255,255,0.08)', color: tab === t.id ? 'var(--navy)' : 'rgba(255,255,255,0.7)' }}>{t.label}</button>
+              <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'active' : ''} onClick={() => setTab(t.id)}>{t.label}</button>
             ))}
           </div>
         </div>
       </div>
-      <div style={{ maxWidth: 1080, margin: '0 auto', padding: 'clamp(20px,4vw,32px) 1.5rem' }}>
+      <div className="section" style={{ paddingTop: 32 }}><div className="section-inner">
         {tab === 'events' && <EventsAdmin toast={toast} />}
         {tab === 'blog' && <BlogAdmin toast={toast} defaultAuthor={member?.first_name || ''} />}
         {tab === 'activities' && <ActivitiesAdmin toast={toast} />}
+        {tab === 'tribes' && <TribesAdmin toast={toast} />}
         {tab === 'members' && isAdminLevel(member) && <MembersAdmin toast={toast} />}
         {tab === 'stats' && isAdminLevel(member) && <StatsAdmin />}
-      </div>
+      </div></div>
       {toastMsg && <div className={`toast ${toastMsg.kind}`}>{toastMsg.msg}</div>}
     </div>
   )

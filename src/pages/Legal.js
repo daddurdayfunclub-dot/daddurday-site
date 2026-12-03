@@ -3,29 +3,31 @@
 // Plain-English drafts written for Daddurday Fun Club. Not legal advice:
 // have a lawyer review before public launch.
 
-import { Link } from 'react-router-dom'
+import { Link, NavLink } from 'react-router-dom'
 
 const CONTACT = 'daddurdayfunclub@gmail.com'
 const UPDATED = 'December 2, 2026'
 
+const LEGAL = [['/code-of-conduct', 'Code of conduct'], ['/privacy', 'Privacy'], ['/terms', 'Terms and waiver']]
+
 function Page({ tag, title, intro, children }) {
   return (
     <div>
-      <section style={{ background: 'var(--navy)', padding: 'clamp(40px,7vw,64px) 1.5rem' }}>
-        <div style={{ maxWidth: 760, margin: '0 auto' }}>
-          <div className="section-tag section-tag-dark">{tag}</div>
-          <h1 className="bebas section-title section-title-white">{title}</h1>
-          <p style={{ color: 'rgba(255,255,255,0.7)', fontSize: 16, lineHeight: 1.6, maxWidth: 620 }}>{intro}</p>
-          <p style={{ color: 'rgba(255,255,255,0.45)', fontSize: 13, marginTop: 12 }}>Last updated {UPDATED}</p>
+      <header className="section" style={{ paddingBottom: 0 }}>
+        <div style={{ maxWidth: 760, margin: '0 auto', padding: '0 var(--page-gutter)' }}>
+          <div className="eyebrow slash-eyebrow">{tag}</div>
+          <h1 className="display" style={{ fontSize: 'clamp(40px,6vw,64px)', lineHeight: 1, margin: '12px 0 16px' }}>{title}.</h1>
+          <p style={{ fontSize: 19, color: 'var(--brand-slate)', maxWidth: 640 }}>{intro}</p>
+          <p style={{ fontSize: 14, color: 'var(--brand-slate)', marginTop: 12 }}>Last updated {UPDATED}</p>
+          <nav className="dash-tabs" aria-label="Club policies">
+            {LEGAL.map(([to, label]) => <NavLink key={to} to={to} className={({ isActive }) => isActive ? 'active' : ''} style={{ display: 'flex', alignItems: 'center', minHeight: 48, padding: '0 16px', textDecoration: 'none', fontWeight: 600, fontSize: 15, borderBottom: '3px solid transparent', marginBottom: -1, whiteSpace: 'nowrap' }}>{label}</NavLink>)}
+          </nav>
         </div>
-      </section>
-      <div style={{ maxWidth: 760, margin: '0 auto', padding: 'clamp(28px,5vw,48px) 1.5rem 72px' }} className="rich-content">
+      </header>
+      <div style={{ maxWidth: 760, margin: '0 auto', padding: 'clamp(28px,5vw,48px) var(--page-gutter) 72px' }} className="rich-content">
         {children}
         <h2>Questions</h2>
         <p>Email us at <a href={`mailto:${CONTACT}`}>{CONTACT}</a>. A real dad reads every message.</p>
-        <p style={{ fontSize: 14, color: 'var(--muted)' }}>
-          See also: <Link to="/code-of-conduct">Code of Conduct</Link> · <Link to="/privacy">Privacy Policy</Link> · <Link to="/terms">Terms and Event Waiver</Link>
-        </p>
       </div>
     </div>
   )

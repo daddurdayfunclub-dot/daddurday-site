@@ -1,0 +1,140 @@
+// Host an event: any member can propose one. Members' events wait for a quick
+// OK from an admin or chief; chiefs' and admins' events go live right away.
+import { useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { ArrowLeft } from 'lucide-react'
+import { supabase } from '../lib/supabase'
+import { useAuth } from '../lib/AuthContext'
+import { isStaff } from '../lib/roles'
+import { track } from '../lib/track'
+import { CATEGORY_LIST } from '../lib/categories'
+import CategoryIcon from '../components/CategoryIcon'
+import { useEffect } from 'react'
+import { loadTribes } from '../lib/tribes'
+
+export default function HostEvent({ onSignupClick, onLoginClick }) {
+  const { user, member, loading } = useAuth()
+  const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const [form, setForm] = useState({
+    title: '', category: CATEGORY_LIST.includes(params.get('category')) ? params.get('category') : '',
+    date: '', start: '09:00', end: '11:00', location: '', address: '', description: '', age_min: 3, age_max: 14, max_spots: '12'
+  })
+  const [tribes, setTribes] = useState([])
+  const [tribeId, setTribeId] = useState('')
+  useEffect(() => { loadTribes().then(all => setTribes(all.filter(t => t.status === 'live'))) }, [])
+  useEffect(() => { if (!tribeId && tribes.length) setTribeId(member?.tribe_id && tribes.some(t => t.id === member.tribe_id) ? member.tribe_id : tribes[0].id) }, [tribes, member, tribeId])
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
+  const staff = isStaff(member)
+
+  if (loading) return <div className="loading-center"><div className="spinner" /></div>
+  if (!user) return (
+    <div className="section"><div className="section-inner" style={{ maxWidth: 640 }}>
+      <div className="eyebrow slash-eyebrow">Host an event</div>
+      <h1 className="section-title" style={{ marginTop: 12 }}>Got a Saturday idea?</h1>
+      <p style={{ fontSize: 17, color: 'var(--brand-slate)', marginBottom: 24 }}>Any member can host. Join free (or log in) and you can post your first event in a couple of minutes.</p>
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+        <button className="btn btn-primary" onClick={onSignupClick}>Join free</button>
+        <button className="btn btn-secondary" onClick={onLoginClick}>Log in</button>
+      </div>
+    </div></div>
+  )
+
+  async function submit(e) {
+    e.preventDefault()
+    if (!form.title.trim() || !form.category || !form.date || !form.start || !form.location.trim()) {
+      setError('Add a title, activity, date, start time and place.'); return
+    }
+    const start = new Date(`${form.date}T${form.start}`)
+    const end = form.end ? new Date(`${form.date}T${form.end}`) : null
+    if (start < new Date()) { setError('Pick a date and time in the future.'); return }
+    if (end && end <= start) { setError('End time needs to be after the start time.'); return }
+    setSaving(true); setError('')
+    const { data, error } = await supabase.from('events').insert({
+      title: form.title.trim().slice(0, 120), category: form.category,
+      event_date: start.toISOString(), end_date: end ? end.toISOString() : null,
+      location: form.location.trim().slice(0, 120), address: form.address.trim().slice(0, 200) || null,
+      description: form.description.trim().slice(0, 4000) || null,
+      age_min: parseInt(form.age_min, 10) || 0, age_max: parseInt(form.age_max, 10) || 18,
+      max_spots: form.max_spots ? Math.max(1, parseInt(form.max_spots, 10)) : null,
+      price: 'Free', is_active: true, created_by: user.id, tribe_id: tribeId || null,
+      approval_status: staff ? 'approved' : 'pending'
+    }).select('id').single()
+    setSaving(false)
+    if (error) { setError(error.message); return }
+    track('host_event', { category: form.category, pending: !staff })
+    navigate(`/events/${data.id}`)
+  }
+
+  return (
+    <div className="section">
+      <form className="section-inner" style={{ maxWidth: 760 }} onSubmit={submit} noValidate>
+        <Link to="/events" className="link-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 44, color: 'var(--brand-navy)' }}><ArrowLeft size={18} strokeWidth={2} /> All events</Link>
+        <div className="eyebrow slash-eyebrow" style={{ marginTop: 12 }}>Host an event</div>
+        <h1 className="display" style={{ fontSize: 'clamp(45px,5vw,64px)', lineHeight: 1, margin: '10px 0 12px' }}>Make a plan.</h1>
+        <p style={{ fontSize: 17, color: 'var(--brand-slate)', marginBottom: 32 }}>
+          {staff ? 'Your event goes live as soon as you post it.' : 'Post it here. A club organizer gives it a quick OK, usually within a day, then it goes live and families can RSVP.'}
+        </p>
+
+        <fieldset className="form-group" style={{ border: 'none' }}>
+          <legend className="form-label" style={{ marginBottom: 8 }}>Activity *</legend>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 8 }}>
+            {CATEGORY_LIST.map(c => (
+              <label key={c} style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 52, padding: '0 14px', cursor: 'pointer', borderRadius: 'var(--radius)', fontWeight: 600,
+                border: `1px solid ${form.category === c ? 'var(--brand-navy)' : 'var(--border-subtle)'}`, background: form.category === c ? 'var(--brand-navy)' : 'var(--surface-white)', color: form.category === c ? 'var(--brand-sand)' : 'var(--brand-navy)' }}>
+                <input type="radio" name="category" value={c} checked={form.category === c} onChange={() => set('category', c)} className="sr-only" />
+                <CategoryIcon category={c} size={20} /> {c}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        {tribes.length > 1 && (
+          <div className="form-group"><label className="form-label" htmlFor="h-tribe">Tribe</label>
+            <select id="h-tribe" className="form-select" value={tribeId} onChange={e => setTribeId(e.target.value)}>
+              {tribes.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select></div>
+        )}
+        <div className="form-group"><label className="form-label" htmlFor="h-title">Event name *</label>
+          <input id="h-title" className="form-input" maxLength={120} value={form.title} onChange={e => set('title', e.target.value)} placeholder="Saturday morning bike ride" /></div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
+          <div className="form-group"><label className="form-label" htmlFor="h-date">Date *</label>
+            <input id="h-date" type="date" className="form-input" value={form.date} onChange={e => set('date', e.target.value)} /></div>
+          <div className="form-group"><label className="form-label" htmlFor="h-start">Starts *</label>
+            <input id="h-start" type="time" className="form-input" value={form.start} onChange={e => set('start', e.target.value)} /></div>
+          <div className="form-group"><label className="form-label" htmlFor="h-end">Ends</label>
+            <input id="h-end" type="time" className="form-input" value={form.end} onChange={e => set('end', e.target.value)} /></div>
+        </div>
+
+        <div className="form-group"><label className="form-label" htmlFor="h-loc">Where *</label>
+          <input id="h-loc" className="form-input" maxLength={120} value={form.location} onChange={e => set('location', e.target.value)} placeholder="Doheny State Beach" />
+          <div className="form-hint">Use a public place for meetups with families you haven't met yet.</div></div>
+        <div className="form-group"><label className="form-label" htmlFor="h-addr">Street address</label>
+          <input id="h-addr" className="form-input" maxLength={200} value={form.address} onChange={e => set('address', e.target.value)} placeholder="25300 Dana Point Harbor Dr, Dana Point, CA" /></div>
+
+        <div className="form-group"><label className="form-label" htmlFor="h-desc">What you'll do</label>
+          <textarea id="h-desc" className="form-input" rows={6} maxLength={4000} value={form.description} onChange={e => set('description', e.target.value)}
+            placeholder={'The plan, where to meet, and what to bring.\n\nExample: Meet at the north lot. Easy 5-mile ride on the bike path, then tacos. Bring helmets and water.'} /></div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
+          <div className="form-group"><label className="form-label" htmlFor="h-amin">Kids' ages from</label>
+            <input id="h-amin" type="number" min="0" max="18" className="form-input" value={form.age_min} onChange={e => set('age_min', e.target.value)} /></div>
+          <div className="form-group"><label className="form-label" htmlFor="h-amax">to</label>
+            <input id="h-amax" type="number" min="0" max="18" className="form-input" value={form.age_max} onChange={e => set('age_max', e.target.value)} /></div>
+          <div className="form-group"><label className="form-label" htmlFor="h-spots">Max families</label>
+            <input id="h-spots" type="number" min="1" max="200" className="form-input" value={form.max_spots} onChange={e => set('max_spots', e.target.value)} />
+            <div className="form-hint">Leave blank for no limit</div></div>
+        </div>
+
+        <div style={{ background: 'var(--surface-white)', border: '1px solid var(--border-subtle)', padding: 16, borderRadius: 'var(--radius)', fontSize: 14, lineHeight: 1.55, margin: '8px 0 24px' }}>
+          As host, you'll welcome families and follow the <Link to="/code-of-conduct">Code of Conduct</Link>. Every parent supervises their own kids. Events are free for now.
+        </div>
+        <button type="submit" className="btn btn-primary btn-lg" disabled={saving} aria-busy={saving}>{saving ? <span className="spinner" /> : staff ? 'Post event' : 'Send for approval'}</button>
+        {error && <p className="form-error" role="alert" style={{ marginTop: 10 }}>{error}</p>}
+      </form>
+    </div>
+  )
+}

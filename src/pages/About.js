@@ -1,72 +1,104 @@
+// Our story: the founding moment, what the club is for, the founding family.
 import { Link } from 'react-router-dom'
+import { ArrowRight } from 'lucide-react'
+import markReverse from '../brand/mark-reverse.svg'
+
+const WHY = [
+  ['Dads and kids, together', 'Time that is about them. Not a screen, not an errand. A Saturday they remember.'],
+  ['Dads meeting dads', 'Most dads lose their crew somewhere between diapers and soccer practice. This is how you find a new one.'],
+  ['Kids meeting kids', 'New friends, new things to try, and a few more good men in their corner.']
+]
+
+const FAMILY = [
+  ['Ben', 'Founder · Dana Point, CA', 'Dana Point dad who decided the most important thing he could build was memories with his daughters.'],
+  ['Emerson', 'Co-founder · Chief activity officer', 'The one who asked the question that started it all.'],
+  ['Olivia', 'Co-founder · Chief wisdom officer', 'The one who said eight words that changed everything.']
+]
 
 export default function About({ onSignupClick }) {
   return (
     <div>
-      <section style={{background:'var(--navy)', padding:'clamp(60px,10vw,100px) 1.5rem', textAlign:'center'}}>
-        <div style={{maxWidth:700, margin:'0 auto'}}>
-          <div className="section-tag section-tag-dark" style={{marginBottom:20}}>Our Story</div>
-          <h1 className="bebas" style={{fontSize:'clamp(40px,10vw,80px)', color:'#fff', lineHeight:0.95, marginBottom:16}}>
-            We Could Though.<br/><span style={{color:'var(--amber)'}}>We Just Have to Decide To.</span>
-          </h1>
-          <p style={{fontSize:'clamp(15px,3.5vw,18px)', color:'rgba(255,255,255,0.65)', lineHeight:1.7}}>Eight words from a seven-year-old on a trail in Texas. That's where all of this started.</p>
+      <section className="section section-dark">
+        <div className="section-inner split-2">
+          <div>
+            <div className="eyebrow eyebrow-dark">Our story</div>
+            <h1 className="display" style={{ fontSize: 'clamp(44px,7vw,84px)', lineHeight: 0.95, margin: '16px 0 20px', color: 'var(--brand-sand)' }}>
+              We could though.<br /><span style={{ color: 'var(--brand-orange)' }}>We just have to decide to.</span>
+            </h1>
+            <p style={{ fontSize: 19, color: 'rgba(246,241,232,0.85)', maxWidth: 520 }}>Eight words from a seven-year-old on a trail in Texas. That's where all of this started.</p>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'center' }}>
+            <img src={markReverse} alt="" width="320" height="171" style={{ width: '100%', maxWidth: 320, height: 'auto' }} />
+          </div>
         </div>
       </section>
+
       <section className="section">
-        <div className="section-inner" style={{maxWidth:760}}>
-          <div className="section-tag">How it started</div>
-          <div className="section-title">A book, a hike, and two daughters</div>
-          <div style={{fontSize:15, lineHeight:1.85, color:'#444', display:'flex', flexDirection:'column', gap:18}}>
+        <div style={{ maxWidth: 760, margin: '0 auto', padding: '0 var(--page-gutter)' }}>
+          <div className="eyebrow slash-eyebrow">How it started</div>
+          <h2 className="section-title" style={{ marginTop: 12 }}>A book, a hike and two daughters.</h2>
+          <div className="rich-content">
             <p>This story starts with a book we didn't read.</p>
             <p>My daughters Emerson and Olivia's cousin had been reading this book about kids who spend every Saturday on adventures with their dads.</p>
-            <p>The right moment came on a hike in Texas. We were somewhere in the hill country when Emerson — nine at the time — said, "Dad, why don't we do stuff like this every Saturday?"</p>
+            <p>The right moment came on a hike in Texas. We were somewhere in the hill country when Emerson, nine at the time, said, "Dad, why don't we do stuff like this every Saturday?"</p>
             <p>Olivia looked up at me and said, "But we could though. We just have to decide to."</p>
-            <div style={{background:'var(--amber)', borderRadius:14, padding:'24px 28px', margin:'8px 0'}}>
-              <p style={{fontFamily:"'Bebas Neue', sans-serif", fontSize:'clamp(22px,5vw,32px)', color:'var(--navy)', lineHeight:1.2}}>"We could though. We just have to decide to."</p>
-              <p style={{fontSize:13, color:'rgba(26,26,46,0.65)', marginTop:8}}>— Olivia, age 7, somewhere in the Texas Hill Country</p>
-            </div>
-            <p>That's the entire founding document of the Daddurday Fun Club. We started small, and pretty soon Saturday had a name and a vibe.</p>
-            <p style={{fontFamily:"'Bebas Neue', sans-serif", fontSize:'clamp(20px,4vw,28px)', color:'var(--navy)'}}>Daddurday.</p>
           </div>
+          <figure style={{ margin: '40px 0', padding: '28px 0 28px 28px', borderLeft: '4px solid var(--brand-orange)' }}>
+            <blockquote className="display" style={{ fontSize: 'clamp(30px,4.5vw,44px)', lineHeight: 1.05, textTransform: 'none', letterSpacing: '-0.02em' }}>"We could though. We just have to decide to."</blockquote>
+            <figcaption style={{ marginTop: 12, fontSize: 15, color: 'var(--brand-slate)' }}>Olivia, age 7, somewhere in the Texas Hill Country</figcaption>
+          </figure>
+          <div className="rich-content">
+            <p>That's the entire founding document of the Daddurday Fun Club. We started small, and pretty soon Saturday had a name.</p>
+          </div>
+          <p className="display" style={{ fontSize: 40, marginTop: 24 }}>Daddurday<span style={{ color: 'var(--brand-orange)' }}>.</span></p>
         </div>
       </section>
+
       <section className="section section-alt">
         <div className="section-inner">
-          <div className="section-tag">The crew</div>
-          <div className="section-title">The founding family</div>
-          <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(240px,1fr))', gap:20, marginTop:8}}>
-            <div style={{background:'#fff', borderRadius:14, padding:24, border:'1px solid var(--border)'}}>
-              <div style={{width:64, height:64, background:'var(--navy)', borderRadius:'50%', display:'flex', alignItems:'center', justifyContent:'center', fontSize:28, marginBottom:16}}>👨</div>
-              <div style={{fontSize:18, fontWeight:600, color:'var(--navy)', marginBottom:4}}>Ben</div>
-              <div style={{fontSize:12, color:'var(--amber)', fontWeight:600, marginBottom:10}}>FOUNDER · DANA POINT, CA</div>
-              <p style={{fontSize:13, color:'var(--muted)', lineHeight:1.6}}>Dana Point dad who decided the most important thing he could build was memories with his daughters.</p>
-            </div>
-            <div style={{background:'#fff', borderRadius:14, padding:24, border:'1px solid var(--border)'}}>
-              <div style={{width:64, height:64, background:'var(--amber)', borderRadius:'50%', display:'flex', alignItems:'center', justifyContent:'center', fontSize:28, marginBottom:16}}>👧</div>
-              <div style={{fontSize:18, fontWeight:600, color:'var(--navy)', marginBottom:4}}>Emerson</div>
-              <div style={{fontSize:12, color:'var(--amber)', fontWeight:600, marginBottom:10}}>CO-FOUNDER · CHIEF ACTIVITY OFFICER</div>
-              <p style={{fontSize:13, color:'var(--muted)', lineHeight:1.6}}>The one who asked the question that started it all.</p>
-            </div>
-            <div style={{background:'#fff', borderRadius:14, padding:24, border:'1px solid var(--border)'}}>
-              <div style={{width:64, height:64, background:'#E8F8F0', borderRadius:'50%', display:'flex', alignItems:'center', justifyContent:'center', fontSize:28, marginBottom:16}}>👧</div>
-              <div style={{fontSize:18, fontWeight:600, color:'var(--navy)', marginBottom:4}}>Olivia</div>
-              <div style={{fontSize:12, color:'var(--amber)', fontWeight:600, marginBottom:10}}>CO-FOUNDER · CHIEF WISDOM OFFICER</div>
-              <p style={{fontSize:13, color:'var(--muted)', lineHeight:1.6}}>The one who said eight words that changed everything.</p>
-            </div>
+          <div className="eyebrow">Why the club exists</div>
+          <h2 className="section-title" style={{ marginTop: 8, marginBottom: 32 }}>Any activity. Anywhere. Together.</h2>
+          <div className="about-why">
+            {WHY.map(([t, b], i) => (
+              <div key={t}>
+                <div className="display" style={{ fontSize: 20, color: 'var(--accent-text)' }}>0{i + 1}</div>
+                <h3 className="display" style={{ fontSize: 28, textTransform: 'none', letterSpacing: '-0.02em', margin: '8px 0' }}>{t}</h3>
+                <p style={{ fontSize: 16, color: 'var(--brand-slate)' }}>{b}</p>
+              </div>
+            ))}
           </div>
         </div>
       </section>
-      <div style={{padding:'0 1.5rem clamp(48px,8vw,80px)'}}>
-        <div style={{maxWidth:1080, margin:'0 auto', background:'var(--navy)', borderRadius:18, padding:'clamp(36px,7vw,64px) clamp(20px,5vw,48px)', textAlign:'center'}}>
-          <div style={{fontSize:40, marginBottom:16}}>🏕️</div>
-          <div className="bebas" style={{fontSize:'clamp(28px,8vw,52px)', color:'#fff', marginBottom:12}}>Ready to decide?</div>
-          <p style={{color:'rgba(255,255,255,0.55)', fontSize:'clamp(14px,3.5vw,16px)', marginBottom:32, maxWidth:440, margin:'0 auto 32px'}}>Join the Daddurday Fun Club and make this Saturday the first of many great ones.</p>
-          <div style={{display:'flex', gap:12, justifyContent:'center', flexWrap:'wrap'}}>
-            <button className="btn btn-primary btn-lg" onClick={onSignupClick}>Join Free — It Takes 2 Minutes</button>
-            <Link to="/events" className="btn btn-lg" style={{background:'transparent', color:'#fff', border:'1.5px solid rgba(255,255,255,0.25)'}}>See upcoming events</Link>
+
+      <section className="section">
+        <div className="section-inner">
+          <div className="eyebrow">The crew</div>
+          <h2 className="section-title" style={{ marginTop: 8, marginBottom: 24 }}>The founding family.</h2>
+          <div className="about-why">
+            {FAMILY.map(([name, role, bio]) => (
+              <div key={name} style={{ borderTop: '3px solid var(--brand-orange)', paddingTop: 20 }}>
+                <div className="display" style={{ fontSize: 32, textTransform: 'none' }}>{name}</div>
+                <div className="eyebrow" style={{ margin: '6px 0 10px' }}>{role}</div>
+                <p style={{ fontSize: 16, color: 'var(--brand-slate)' }}>{bio}</p>
+              </div>
+            ))}
           </div>
         </div>
-      </div>
+      </section>
+
+      <section className="section section-dark">
+        <div className="section-inner" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 24, flexWrap: 'wrap' }}>
+          <div>
+            <div className="eyebrow eyebrow-dark">Ready to decide?</div>
+            <h2 className="section-title section-title-white" style={{ marginTop: 8, marginBottom: 4 }}>Make this Saturday the first.</h2>
+            <p style={{ color: 'rgba(246,241,232,0.85)' }}>Free to join. Takes about a minute.</p>
+          </div>
+          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+            <button className="btn btn-primary" onClick={onSignupClick}>Join free <ArrowRight size={18} strokeWidth={2} /></button>
+            <Link to="/events" className="btn" style={{ border: '1px solid var(--brand-sand)', color: 'var(--brand-sand)', background: 'transparent' }}>See upcoming events</Link>
+          </div>
+        </div>
+      </section>
     </div>
   )
 }

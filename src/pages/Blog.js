@@ -1,66 +1,108 @@
-import { useState, useEffect } from 'react'
-import { Link, useParams } from 'react-router-dom'
+// The Journal: stories, guides and Saturday recaps (formerly "the blog").
+import { useState, useEffect, useMemo } from 'react'
+import { Link, useParams, Navigate } from 'react-router-dom'
+import { ArrowLeft, ArrowRight, Share2, Check } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { useAuth } from '../lib/AuthContext'
+import { track } from '../lib/track'
 import { BLOG_POSTS } from '../data/seedData'
-
 import { sanitizeHtml, looksLikeHtml, legacyTextToHtml } from '../lib/richText'
+import markReverse from '../brand/mark-reverse.svg'
 
-function CoverOrFallback({ post, height, fontSize }) {
-  if (post.cover_url) return <img src={post.cover_url} alt="" loading="lazy" style={{ width: '100%', height, objectFit: 'cover', display: 'block' }} />
-  return <div style={{ height, background: post.image_bg || '#FFF3DC', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize }}>{post.image_emoji}</div>
+const fmtDate = d => d ? new Date(d).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : ''
+const bodyOf = post => sanitizeHtml(looksLikeHtml(post.content) ? post.content : legacyTextToHtml(post.content || ''))
+function readMins(post) {
+  const words = (post.content || '').replace(/<[^>]+>/g, ' ').trim().split(/\s+/).length
+  return Math.max(1, Math.round(words / 200))
 }
 
-export function BlogIndex() {
-  const [posts, setPosts] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [filter, setFilter] = useState('All')
+export function JournalCover({ post, ratio = '16 / 10' }) {
+  if (post.cover_url) return <img src={post.cover_url} alt="" loading="lazy" style={{ width: '100%', aspectRatio: ratio, objectFit: 'cover', display: 'block' }} />
+  return (
+    <div style={{ aspectRatio: ratio, background: 'var(--brand-navy)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 14, padding: 16 }}>
+      <img src={markReverse} alt="" width="96" height="51" style={{ width: '28%', maxWidth: 120, height: 'auto' }} />
+      {post.category && <div style={{ color: 'var(--brand-orange)', fontWeight: 700, fontSize: 12, letterSpacing: '0.12em', textTransform: 'uppercase' }}>{post.category}</div>}
+    </div>
+  )
+}
 
+function Byline({ post, light }) {
+  return (
+    <div style={{ fontSize: 14, color: light ? 'rgba(246,241,232,0.8)' : 'var(--brand-slate)' }}>
+      {[post.author_name, fmtDate(post.published_at), `${readMins(post)} min read`].filter(Boolean).join(' · ')}
+    </div>
+  )
+}
+
+function PostCard({ post }) {
+  return (
+    <Link to={`/journal/${post.slug}`} className="card" style={{ color: 'inherit', textDecoration: 'none', display: 'flex', flexDirection: 'column' }}>
+      <JournalCover post={post} />
+      <div style={{ padding: '18px 20px 22px', flex: 1, display: 'flex', flexDirection: 'column' }}>
+        <div className="eyebrow">{post.category}</div>
+        <h3 className="display" style={{ fontSize: 24, lineHeight: 1.15, textTransform: 'none', letterSpacing: '-0.02em', margin: '8px 0 8px' }}>{post.title}</h3>
+        {post.excerpt && <p style={{ fontSize: 15, color: 'var(--brand-slate)', marginBottom: 14, flex: 1 }}>{post.excerpt}</p>}
+        <Byline post={post} />
+      </div>
+    </Link>
+  )
+}
+
+function usePosts() {
+  const [posts, setPosts] = useState(null)
   useEffect(() => {
-    async function load() {
-      const { data } = await supabase.from('blog_posts').select('*').eq('published', true).order('published_at', { ascending: false })
-      setPosts(data?.length ? data : BLOG_POSTS)
-      setLoading(false)
-    }
-    load()
+    supabase.from('blog_posts').select('*').eq('published', true).order('published_at', { ascending: false })
+      .then(({ data, error }) => setPosts(error ? BLOG_POSTS : (data || [])))
   }, [])
+  return posts
+}
 
-  const categories = ['All', ...new Set(posts.map(p => p.category))]
-  const filtered = filter === 'All' ? posts : posts.filter(p => p.category === filter)
+const chip = active => ({
+  minHeight: 44, padding: '0 14px', display: 'inline-flex', alignItems: 'center', borderRadius: 'var(--radius)', cursor: 'pointer',
+  fontFamily: 'var(--font-body)', fontSize: 14, fontWeight: 600,
+  border: `1px solid ${active ? 'var(--brand-navy)' : 'var(--border-subtle)'}`,
+  background: active ? 'var(--brand-navy)' : 'transparent', color: active ? 'var(--brand-sand)' : 'var(--brand-navy)'
+})
+
+export function BlogIndex() {
+  const posts = usePosts()
+  const [filter, setFilter] = useState('All')
+  const categories = useMemo(() => ['All', ...new Set((posts || []).map(p => p.category).filter(Boolean))], [posts])
+  const filtered = (posts || []).filter(p => filter === 'All' || p.category === filter)
+  const [lead, ...rest] = filtered
 
   return (
     <div>
-      <section style={{background:'var(--navy)', padding:'clamp(48px,8vw,80px) 1.5rem clamp(56px,9vw,90px)'}}>
-        <div style={{maxWidth:1080, margin:'0 auto'}}>
-          <div className="section-tag section-tag-dark">Stories & Tips</div>
-          <h1 className="bebas section-title section-title-white">The Dad Blog</h1>
-          <p className="section-sub section-sub-white">Real stories from real dads doing epic things with their kids every Saturday.</p>
+      <section className="section" style={{ paddingBottom: 24 }}>
+        <div className="section-inner">
+          <div className="eyebrow slash-eyebrow">Stories / guides / Saturdays</div>
+          <h1 className="display" style={{ fontSize: 'var(--fs-h1)', lineHeight: 'var(--lh-h1)', margin: '12px 0 12px' }}>Journal.</h1>
+          <p style={{ fontSize: 19, color: 'var(--brand-slate)', maxWidth: 600 }}>What dads in the club are building, cooking, riding and learning. Steal any idea you like.</p>
         </div>
       </section>
-      <section className="section">
+      <section className="section" style={{ paddingTop: 0 }}>
         <div className="section-inner">
-          <div style={{display:'flex', gap:8, flexWrap:'wrap', marginBottom:28}}>
-            {categories.map(cat => (
-              <button key={cat} onClick={() => setFilter(cat)} className="btn btn-sm" style={{background: filter === cat ? 'var(--navy)' : '#fff', color: filter === cat ? 'var(--amber)' : 'var(--muted)', border:'1.5px solid', borderColor: filter === cat ? 'var(--navy)' : 'var(--border)'}}>{cat}</button>
-            ))}
-          </div>
-          {loading ? <div className="loading-center"><div className="spinner" style={{borderTopColor:'var(--navy)'}}/></div> : (
-            <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(300px,1fr))', gap:20}}>
-              {filtered.map((post, i) => (
-                <Link key={post.slug || i} to={`/blog/${post.slug}`} style={{textDecoration:'none'}} className="card">
-                  <CoverOrFallback post={post} height={180} fontSize={52} />
-                  <div style={{padding:20}}>
-                    <div style={{fontSize:10, fontWeight:600, color:'var(--amber)', letterSpacing:1, marginBottom:8}}>{post.category?.toUpperCase()}</div>
-                    <div style={{fontSize:16, fontWeight:600, color:'var(--navy)', marginBottom:8, lineHeight:1.4}}>{post.title}</div>
-                    <div style={{fontSize:13, color:'var(--muted)', lineHeight:1.55, marginBottom:14}}>{post.excerpt}</div>
-                    <div style={{display:'flex', alignItems:'center', justifyContent:'space-between', paddingTop:12, borderTop:'1px solid #f5f5f5'}}>
-                      <div><div style={{fontSize:13, fontWeight:600, color:'var(--navy)'}}>{post.author_name}</div></div>
-                      <div style={{fontSize:12, color:'var(--amber)', fontWeight:600}}>Read →</div>
-                    </div>
-                  </div>
-                </Link>
-              ))}
+          {categories.length > 2 && (
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 28 }} role="group" aria-label="Filter by topic">
+              {categories.map(c => <button key={c} onClick={() => setFilter(c)} style={chip(filter === c)} aria-pressed={filter === c}>{c}</button>)}
             </div>
           )}
+          {posts === null ? <div className="loading-center"><div className="spinner" /></div>
+            : !lead ? <p style={{ color: 'var(--brand-slate)', padding: '32px 0', borderTop: '1px solid var(--border-subtle)' }}>No stories here yet.</p>
+            : <>
+              {/* Lead story */}
+              <Link to={`/journal/${lead.slug}`} className="card journal-lead" style={{ color: 'inherit', textDecoration: 'none' }}>
+                <JournalCover post={lead} ratio="4 / 3" />
+                <div style={{ padding: 'clamp(20px,4vw,40px)', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+                  <div className="eyebrow">Latest · {lead.category}</div>
+                  <h2 className="display" style={{ fontSize: 'clamp(30px,4vw,44px)', lineHeight: 1.05, textTransform: 'none', letterSpacing: '-0.02em', margin: '10px 0 12px' }}>{lead.title}</h2>
+                  {lead.excerpt && <p style={{ fontSize: 17, color: 'var(--brand-slate)', marginBottom: 16 }}>{lead.excerpt}</p>}
+                  <Byline post={lead} />
+                  <div style={{ marginTop: 20, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 8, color: 'var(--accent-text)' }}>Read the story <ArrowRight size={18} strokeWidth={2} /></div>
+                </div>
+              </Link>
+              {rest.length > 0 && <div className="journal-grid" style={{ marginTop: 24 }}>{rest.map(p => <PostCard key={p.slug} post={p} />)}</div>}
+            </>}
         </div>
       </section>
     </div>
@@ -69,72 +111,98 @@ export function BlogIndex() {
 
 export function BlogPost() {
   const { slug } = useParams()
-  const [post, setPost] = useState(null)
+  const { user } = useAuth()
+  const [post, setPost] = useState(undefined)
   const [related, setRelated] = useState([])
-  const [loading, setLoading] = useState(true)
+  const [shared, setShared] = useState(false)
 
   useEffect(() => {
-    async function load() {
-      const { data } = await supabase.from('blog_posts').select('*').eq('slug', slug).single()
-      const foundPost = data || BLOG_POSTS.find(p => p.slug === slug)
-      setPost(foundPost)
-      const { data: relatedData } = await supabase.from('blog_posts').select('*').eq('published', true).neq('slug', slug).limit(3)
-      setRelated(relatedData?.length ? relatedData : BLOG_POSTS.filter(p => p.slug !== slug).slice(0, 3))
-      setLoading(false)
-    }
-    load()
+    setPost(undefined)
+    supabase.from('blog_posts').select('*').eq('slug', slug).maybeSingle().then(({ data }) => {
+      const p = data || BLOG_POSTS.find(x => x.slug === slug) || null
+      setPost(p)
+      if (p) document.title = `${p.title} | Daddurday Journal`
+    })
+    supabase.from('blog_posts').select('*').eq('published', true).neq('slug', slug).order('published_at', { ascending: false }).limit(3)
+      .then(({ data }) => setRelated(data || []))
   }, [slug])
 
-  if (loading) return <div className="loading-center"><div className="spinner" style={{borderTopColor:'var(--navy)'}}/></div>
+  async function share() {
+    const url = `${window.location.origin}/journal/${post.slug}`
+    if (navigator.share) { try { await navigator.share({ title: post.title, url }); track('share', { journal: post.slug }) } catch {} return }
+    try { await navigator.clipboard.writeText(url); setShared(true); track('share', { journal: post.slug }); setTimeout(() => setShared(false), 2500) } catch {}
+  }
+
+  if (post === undefined) return <div className="loading-center"><div className="spinner" /></div>
   if (!post) return (
-    <div style={{textAlign:'center', padding:'80px 20px'}}>
-      <div style={{fontSize:48, marginBottom:16}}>📝</div><div style={{fontSize:20, fontWeight:600}}>Post not found</div>
-      <Link to="/blog" className="btn btn-primary" style={{marginTop:20, display:'inline-flex'}}>← Back to Blog</Link>
-    </div>
+    <div className="section"><div className="section-inner">
+      <h1 className="section-title">Story not found.</h1>
+      <Link to="/journal" className="btn btn-primary">Back to the Journal</Link>
+    </div></div>
   )
-  const bodyHtml = sanitizeHtml(looksLikeHtml(post.content) ? post.content : legacyTextToHtml(post.content || ''))
+
   return (
-    <div>
-      <div style={{background: post.cover_url ? 'var(--gray)' : (post.image_bg || '#FFF3DC'), padding:'clamp(48px,8vw,80px) 1.5rem', textAlign:'center'}}>
-        {!post.cover_url && <div style={{fontSize:64, marginBottom:20}}>{post.image_emoji}</div>}
-        <div style={{maxWidth:700, margin:'0 auto'}}>
-          <span className="badge badge-amber" style={{marginBottom:14, display:'inline-block'}}>{post.category}</span>
-          <h1 style={{fontFamily:"'DM Sans', sans-serif", fontSize:'clamp(22px,5vw,36px)', fontWeight:600, color:'var(--navy)', lineHeight:1.3, marginBottom:20}}>{post.title}</h1>
-          <div style={{display:'flex', alignItems:'center', justifyContent:'center', gap:16, flexWrap:'wrap'}}>
-            <div style={{display:'flex', alignItems:'center', gap:8}}>
-              <div style={{width:36, height:36, background:'var(--navy)', borderRadius:'50%', display:'flex', alignItems:'center', justifyContent:'center', color:'var(--amber)', fontSize:16}}>👤</div>
-              <div style={{fontSize:14, fontWeight:600, color:'var(--navy)', textAlign:'left'}}>{post.author_name}</div>
-            </div>
+    <article>
+      <header className="section" style={{ paddingBottom: 32 }}>
+        <div style={{ maxWidth: 760, margin: '0 auto', padding: '0 var(--page-gutter)' }}>
+          <Link to="/journal" className="link-btn" style={{ display: 'flex', width: 'fit-content', alignItems: 'center', gap: 6, minHeight: 44, color: 'inherit' }}><ArrowLeft size={18} strokeWidth={2} /> Journal</Link>
+          <div className="eyebrow slash-eyebrow" style={{ marginTop: 20 }}>{post.category}</div>
+          <h1 className="display" style={{ fontSize: 'clamp(36px,6vw,60px)', lineHeight: 1.02, textTransform: 'none', letterSpacing: '-0.025em', margin: '12px 0 16px' }}>{post.title}</h1>
+          {post.excerpt && <p style={{ fontSize: 20, color: 'var(--brand-slate)', marginBottom: 16 }}>{post.excerpt}</p>}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <Byline post={post} />
+            <button className="btn btn-secondary btn-sm" onClick={share}>{shared ? <><Check size={18} strokeWidth={2.5} /> Link copied</> : <><Share2 size={18} strokeWidth={2} /> Share</>}</button>
           </div>
         </div>
-      </div>
-      <div style={{maxWidth:700, margin:'0 auto', padding:'clamp(32px,6vw,60px) 1.5rem'}}>
-        {post.cover_url && <img src={post.cover_url} alt="" style={{width:'100%', maxHeight:460, objectFit:'cover', borderRadius:4, marginBottom:32, display:'block'}} />}
-        <div className="rich-content" dangerouslySetInnerHTML={{__html: bodyHtml}} />
-        <div style={{background:'var(--gray)', borderRadius:14, padding:24, marginTop:40, display:'flex', gap:16, alignItems:'flex-start'}}>
-          <div style={{width:48, height:48, background:'var(--navy)', borderRadius:'50%', display:'flex', alignItems:'center', justifyContent:'center', color:'var(--amber)', fontSize:22, flexShrink:0}}>👤</div>
-          <div><div style={{fontSize:15, fontWeight:600, color:'var(--navy)', marginBottom:4}}>{post.author_name}</div><div style={{fontSize:13, color:'var(--muted)', lineHeight:1.5}}>{post.author_bio}</div></div>
+      </header>
+      {post.cover_url && (
+        <div style={{ maxWidth: 1080, margin: '0 auto', padding: '0 var(--page-gutter)' }}>
+          <img src={post.cover_url} alt="" style={{ width: '100%', maxHeight: 560, objectFit: 'cover', display: 'block', borderRadius: 'var(--radius)' }} />
         </div>
-        <Link to="/blog" className="btn btn-secondary" style={{marginTop:32, display:'inline-flex'}}>← Back to Blog</Link>
-      </div>
-      {related.length > 0 && (
-        <section className="section section-alt">
-          <div className="section-inner">
-            <div className="section-title" style={{marginBottom:24}}>More from the blog</div>
-            <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(260px,1fr))', gap:16}}>
-              {related.map((rpost, i) => (
-                <Link key={rpost.slug || i} to={`/blog/${rpost.slug}`} style={{textDecoration:'none'}} className="card">
-                  <CoverOrFallback post={rpost} height={120} fontSize={40} />
-                  <div style={{padding:16}}>
-                    <div style={{fontSize:10, fontWeight:600, color:'var(--amber)', letterSpacing:1, marginBottom:6}}>{rpost.category?.toUpperCase()}</div>
-                    <div style={{fontSize:14, fontWeight:600, color:'var(--navy)', lineHeight:1.4}}>{rpost.title}</div>
-                  </div>
-                </Link>
-              ))}
+      )}
+      <div style={{ maxWidth: 760, margin: '0 auto', padding: 'clamp(32px,6vw,56px) var(--page-gutter)' }}>
+        <div className="rich-content" dangerouslySetInnerHTML={{ __html: bodyOf(post) }} />
+        {(post.author_name || post.author_bio) && (
+          <div style={{ borderTop: '1px solid var(--border-subtle)', marginTop: 48, paddingTop: 24, display: 'flex', gap: 16, alignItems: 'flex-start' }}>
+            <div style={{ width: 56, height: 56, borderRadius: '50%', background: 'var(--surface-muted)', border: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, flexShrink: 0 }}>
+              {(post.author_name || 'D').split(' ').map(p => p[0]).join('').slice(0, 2)}
             </div>
+            <div>
+              <div className="eyebrow">Written by</div>
+              <div style={{ fontWeight: 700, fontSize: 17, marginTop: 4 }}>{post.author_name}</div>
+              {post.author_bio && <p style={{ fontSize: 15, color: 'var(--brand-slate)', marginTop: 4 }}>{post.author_bio}</p>}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {!user && (
+        <section className="section section-dark">
+          <div className="section-inner" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 24, flexWrap: 'wrap' }}>
+            <div>
+              <div className="eyebrow eyebrow-dark">Make it your Saturday</div>
+              <h2 className="section-title section-title-white" style={{ marginTop: 8, marginBottom: 0 }}>Find a meetup near you.</h2>
+            </div>
+            <Link to="/events" className="btn btn-primary">See events <ArrowRight size={18} strokeWidth={2} /></Link>
           </div>
         </section>
       )}
-    </div>
+
+      {related.length > 0 && (
+        <section className="section section-alt">
+          <div className="section-inner">
+            <div className="eyebrow">Keep reading</div>
+            <h2 className="section-title" style={{ marginTop: 8, marginBottom: 24 }}>More from the Journal.</h2>
+            <div className="journal-grid">{related.map(p => <PostCard key={p.slug} post={p} />)}</div>
+          </div>
+        </section>
+      )}
+    </article>
   )
+}
+
+// Old /blog links keep working.
+export function BlogRedirect() {
+  const { slug } = useParams()
+  return <Navigate to={slug ? `/journal/${slug}` : '/journal'} replace />
 }

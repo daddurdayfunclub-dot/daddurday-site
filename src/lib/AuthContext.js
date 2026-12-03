@@ -15,7 +15,7 @@ export function AuthProvider({ children }) {
   const fetchMemberData = useCallback(async (authUser) => {
     try {
       let { data: memberData } = await supabase
-        .from('members').select('*').eq('id', authUser.id).maybeSingle()
+        .from('members').select('*, tribe:tribes(id, slug, name)').eq('id', authUser.id).maybeSingle()
 
       // Profiles are created automatically by the database at signup.
       // Safety net for older accounts that never got one: create it now
@@ -31,7 +31,7 @@ export function AuthProvider({ children }) {
           favorite_activity: meta.favorite_activity || null
         })
         if (!error) {
-          const { data: fresh } = await supabase.from('members').select('*').eq('id', authUser.id).maybeSingle()
+          const { data: fresh } = await supabase.from('members').select('*, tribe:tribes(id, slug, name)').eq('id', authUser.id).maybeSingle()
           memberData = fresh
         }
       }
@@ -65,7 +65,7 @@ export function AuthProvider({ children }) {
     return () => subscription.unsubscribe()
   }, [fetchMemberData])
 
-  async function signUp({ email, password, firstName, city, howHeard, favoriteActivity, kidsData, agreedTerms }) {
+  async function signUp({ email, password, firstName, city, howHeard, favoriteActivity, kidsData, agreedTerms, tribe, waitlistCity, wantsToLead }) {
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
@@ -78,6 +78,10 @@ export function AuthProvider({ children }) {
           how_heard: howHeard || null,
           favorite_activity: favoriteActivity || null,
           agreed_terms: !!agreedTerms,
+          tribe_slug: tribe?.status === 'live' ? tribe.slug : null,
+          waitlist_tribe: tribe && tribe.status !== 'live' ? tribe.slug : null,
+          waitlist_city: waitlistCity || null,
+          wants_to_lead: !!wantsToLead,
           kids: (kidsData || [])
             .filter(k => k.birthYear)
             .map(k => ({ name: k.name || '', birth_month: k.birthMonth || '', birth_year: k.birthYear }))

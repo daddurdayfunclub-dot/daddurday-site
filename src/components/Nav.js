@@ -1,74 +1,86 @@
-import { useState } from 'react'
-import { Link, useNavigate, useLocation } from 'react-router-dom'
+import { useState, useEffect, useRef } from 'react'
+import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom'
+import { Menu, X } from 'lucide-react'
 import { useAuth } from '../lib/AuthContext'
 import { isStaff } from '../lib/roles'
+import logo from '../brand/horizontal-primary.svg'
+
+const LINKS = [['/events', 'Events'], ['/activities', 'Activities'], ['/tribes', 'Tribes'], ['/our-story', 'Our story']]
 
 export default function Nav({ onSignupClick, onLoginClick }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const { user, member, signOut } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-  const isActive = (path) => location.pathname === path ? 'active' : ''
+  const trigger = useRef(null)
+
+  // Close the drawer on navigation and on Escape; return focus to the button
+  useEffect(() => { setMenuOpen(false) }, [location.pathname])
+  useEffect(() => {
+    if (!menuOpen) return
+    const onKey = e => { if (e.key === 'Escape') { setMenuOpen(false); trigger.current?.focus() } }
+    document.addEventListener('keydown', onKey)
+    document.body.style.overflow = 'hidden'
+    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = '' }
+  }, [menuOpen])
 
   async function handleSignOut() {
+    setMenuOpen(false)
     await signOut()
     navigate('/')
-    setMenuOpen(false)
   }
+  const firstName = (member?.first_name || '').split(' ')[0]
 
   return (
     <>
-      <nav className="nav">
-        <Link to="/" className="nav-logo">
-          <div className="nav-logo-icon">🏕️</div>
-          <div className="nav-logo-text"><span>Daddurday</span> Fun Club</div>
-        </Link>
-        <div className="nav-links">
-          <Link to="/events" className={isActive('/events')}>Events</Link>
-          <Link to="/activities" className={isActive('/activities')}>Activities</Link>
-          <Link to="/blog" className={isActive('/blog')}>Blog</Link>
-          <Link to="/about" className={isActive('/about')}>About</Link>
+      <header className="nav">
+        <div className="nav-inner">
+          <Link to="/" className="nav-logo" aria-label="Daddurday Fun Club home">
+            <img src={logo} alt="Daddurday Fun Club" width="166" height="38" />
+          </Link>
+          <nav className="nav-links" aria-label="Main">
+            {LINKS.map(([to, label]) => <NavLink key={to} to={to}>{label}</NavLink>)}
+            {member?.tribe && <NavLink to={`/tribes/${member.tribe.slug}`}>My tribe</NavLink>}
+          </nav>
+          <div className="nav-right">
+            {user ? (
+              <>
+                {isStaff(member) && <Link to="/admin" className="nav-login nav-hide-mobile">Admin</Link>}
+                <Link to="/dashboard" className="btn btn-secondary btn-sm">{firstName ? `Hi, ${firstName}` : 'My dashboard'}</Link>
+                <button onClick={handleSignOut} className="nav-login nav-hide-mobile">Sign out</button>
+              </>
+            ) : (
+              <>
+                <button onClick={onLoginClick} className="nav-login nav-hide-mobile">Log in</button>
+                <button onClick={onSignupClick} className="btn btn-primary btn-sm">Join free</button>
+              </>
+            )}
+            <button ref={trigger} className="hamburger" onClick={() => setMenuOpen(o => !o)}
+              aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen} aria-controls="mobile-menu">
+              {menuOpen ? <X size={26} strokeWidth={2} /> : <Menu size={26} strokeWidth={2} />}
+            </button>
+          </div>
         </div>
-        <div className="nav-right">
+      </header>
+      {menuOpen && (
+        <nav id="mobile-menu" className="mobile-menu" aria-label="Menu">
+          {member?.tribe && <Link to={`/tribes/${member.tribe.slug}`}>My tribe · {member.tribe.name}</Link>}
+          {LINKS.map(([to, label]) => <Link key={to} to={to}>{label}</Link>)}
+          <Link to="/journal">Journal</Link>
           {user ? (
             <>
-              {isStaff(member) && (
-                <Link to="/admin" className="btn btn-sm nav-admin" style={{color:'var(--amber)', border:'1.5px solid rgba(245,166,35,0.5)', background:'transparent'}}>Admin</Link>
-              )}
-              <Link to="/dashboard" className="btn btn-secondary btn-sm" style={{color:'rgba(255,255,255,0.8)', borderColor:'rgba(255,255,255,0.2)'}}>
-                👋 {member?.first_name || 'Dashboard'}
-              </Link>
-              <button onClick={handleSignOut} className="btn btn-primary btn-sm">Sign out</button>
+              <Link to="/dashboard">My dashboard</Link>
+              {isStaff(member) && <Link to="/admin">Admin</Link>}
+              <button onClick={handleSignOut}>Sign out</button>
             </>
           ) : (
             <>
-              <button onClick={onLoginClick} className="btn btn-sm" style={{color:'rgba(255,255,255,0.7)', background:'transparent', border:'none'}}>Log in</button>
-              <button onClick={onSignupClick} className="btn btn-primary btn-sm">Join Free</button>
+              <button onClick={() => { setMenuOpen(false); onLoginClick() }}>Log in</button>
+              <button onClick={() => { setMenuOpen(false); onSignupClick() }} style={{ color: 'var(--accent-text)' }}>Join free</button>
             </>
           )}
-          <button className={`hamburger${menuOpen ? ' open' : ''}`} onClick={() => setMenuOpen(!menuOpen)} aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen}>
-            <span/><span/><span/>
-          </button>
-        </div>
-      </nav>
-      <div className={`mobile-menu${menuOpen ? ' open' : ''}`}>
-        <Link to="/events" onClick={() => setMenuOpen(false)}>Events</Link>
-        <Link to="/activities" onClick={() => setMenuOpen(false)}>Activities</Link>
-        <Link to="/blog" onClick={() => setMenuOpen(false)}>Blog</Link>
-        <Link to="/about" onClick={() => setMenuOpen(false)}>About Us</Link>
-        {user ? (
-          <>
-            <Link to="/dashboard" onClick={() => setMenuOpen(false)}>My Dashboard</Link>
-            {isStaff(member) && <Link to="/admin" onClick={() => setMenuOpen(false)} style={{color:'var(--amber)'}}>Admin</Link>}
-            <button onClick={handleSignOut} style={{color:'var(--amber)'}}>Sign Out</button>
-          </>
-        ) : (
-          <>
-            <button onClick={() => { onLoginClick(); setMenuOpen(false); }}>Log In</button>
-            <button onClick={() => { onSignupClick(); setMenuOpen(false); }} style={{color:'var(--amber)', fontWeight:600}}>Join Free →</button>
-          </>
-        )}
-      </div>
+        </nav>
+      )}
     </>
   )
 }

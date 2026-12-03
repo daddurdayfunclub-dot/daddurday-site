@@ -1,5 +1,5 @@
 import { useState, useEffect, lazy, Suspense } from 'react'
-import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { track } from './lib/track'
 import { AuthProvider, useAuth } from './lib/AuthContext'
 import Nav from './components/Nav'
@@ -7,9 +7,14 @@ import Footer from './components/Footer'
 import { SignupModal, LoginModal, ResetPasswordModal } from './components/AuthModals'
 import Home from './pages/Home'
 import Events from './pages/Events'
-import { BlogIndex, BlogPost } from './pages/Blog'
+import EventDetail from './pages/EventDetail'
+import HostEvent from './pages/HostEvent'
+import { BlogIndex, BlogPost, BlogRedirect } from './pages/Blog'
 import Activities from './pages/Activities'
+import ActivityGuide from './pages/ActivityGuide'
 import About from './pages/About'
+import Tribes from './pages/Tribes'
+import TribePage from './pages/TribePage'
 import Dashboard from './pages/Dashboard'
 import { CodeOfConduct, Privacy, Terms } from './pages/Legal'
 import './styles/global.css'
@@ -20,9 +25,11 @@ const Admin = lazy(() => import('./pages/Admin'))
 const TITLES = {
   '/': 'Daddurday Fun Club | Saturdays are Daddurdays',
   '/events': 'Upcoming Events | Daddurday Fun Club',
+  '/events/new': 'Host an Event | Daddurday Fun Club',
   '/activities': 'Activity Guides | Daddurday Fun Club',
-  '/blog': 'The Dad Blog | Daddurday Fun Club',
-  '/about': 'About | Daddurday Fun Club',
+  '/journal': 'Journal | Daddurday Fun Club',
+  '/our-story': 'Our Story | Daddurday Fun Club',
+  '/tribes': 'Tribes | Daddurday Fun Club',
   '/dashboard': 'My Dashboard | Daddurday Fun Club',
   '/admin': 'Admin | Daddurday Fun Club',
   '/code-of-conduct': 'Code of Conduct | Daddurday Fun Club',
@@ -57,16 +64,24 @@ function AppContent() {
       <Routes>
         <Route path="/" element={<Home onSignupClick={openSignup} />} />
         <Route path="/events" element={<Events onSignupClick={openSignup} />} />
-        <Route path="/blog" element={<BlogIndex />} />
-        <Route path="/blog/:slug" element={<BlogPost />} />
+        <Route path="/events/new" element={<HostEvent onSignupClick={openSignup} onLoginClick={openLogin} />} />
+        <Route path="/events/:id" element={<EventDetail onSignupClick={openSignup} onLoginClick={openLogin} />} />
+        <Route path="/journal" element={<BlogIndex />} />
+        <Route path="/journal/:slug" element={<BlogPost />} />
+        <Route path="/blog" element={<BlogRedirect />} />
+        <Route path="/blog/:slug" element={<BlogRedirect />} />
         <Route path="/activities" element={<Activities onSignupClick={openSignup} />} />
-        <Route path="/about" element={<About onSignupClick={openSignup} />} />
+        <Route path="/activities/:id" element={<ActivityGuide onSignupClick={openSignup} />} />
+        <Route path="/our-story" element={<About onSignupClick={openSignup} />} />
+        <Route path="/about" element={<Navigate to="/our-story" replace />} />
+        <Route path="/tribes" element={<Tribes onSignupClick={openSignup} />} />
+        <Route path="/tribes/:slug" element={<TribePage onSignupClick={openSignup} />} />
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/code-of-conduct" element={<CodeOfConduct />} />
         <Route path="/privacy" element={<Privacy />} />
         <Route path="/terms" element={<Terms />} />
         <Route path="/admin" element={<Suspense fallback={<div className="loading-center"><div className="spinner" style={{borderTopColor:'var(--navy)'}}/></div>}><Admin /></Suspense>} />
-        <Route path="*" element={<div style={{textAlign:'center', padding:'80px 20px'}}><div style={{fontSize:64, marginBottom:16}}>🏕️</div><div style={{fontSize:24, fontWeight:600, marginBottom:8}}>Page not found</div><a href="/" className="btn btn-primary" style={{display:'inline-flex', marginTop:16}}>Back to home</a></div>} />
+        <Route path="*" element={<div className="section"><div className="section-inner"><div className="eyebrow slash-eyebrow">404</div><h1 className="display" style={{ fontSize: 'var(--fs-h1)', lineHeight: 'var(--lh-h1)', margin: '12px 0' }}>Wrong trail.</h1><p style={{ fontSize: 19, color: 'var(--brand-slate)', marginBottom: 24 }}>That page doesn't exist. Let's get you back to Saturday.</p><a href="/" className="btn btn-primary">Back to home</a></div></div>} />
       </Routes>
       <Footer onSignupClick={openSignup} />
       {showSignup && <SignupModal onClose={() => setShowSignup(false)} onSwitchToLogin={openLogin} />}

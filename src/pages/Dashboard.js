@@ -1,144 +1,176 @@
+// Member home: your next Saturday, events you host, your RSVPs, saved ideas, profile.
 import { useState, useEffect } from 'react'
-import { Link, Navigate } from 'react-router-dom'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
+import { ArrowRight, Plus, Settings } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
-import ProfileEditor from '../components/ProfileEditor'
+import { isStaff } from '../lib/roles'
 import { track } from '../lib/track'
+import { loadEvents, nextSaturday, fmt } from '../lib/events'
+import { toggleSaved } from '../lib/activities'
+import EventRow from '../components/EventRow'
+import ActivityCard from '../components/ActivityCard'
+import ProfileEditor from '../components/ProfileEditor'
 
-function RsvpRow({ rsvp, past, onCancel }) {
+const TABS = [['home', 'Home'], ['events', 'My events'], ['saved', 'Saved'], ['profile', 'Profile']]
+const isPast = ev => new Date(ev.end_date || ev.event_date) < new Date()
+
+function RsvpItem({ rsvp, past, onCancel }) {
   const [confirm, setConfirm] = useState(false)
-  const date = new Date(rsvp.events.event_date)
   return (
-    <div style={{background:'#fff', border:'1px solid var(--border)', borderRadius:12, padding:'16px 20px', marginBottom:10, display:'flex', gap:14, alignItems:'center', flexWrap:'wrap', opacity: past ? 0.75 : 1}}>
-      <div style={{minWidth:50, textAlign:'center', background:'var(--navy)', borderRadius:9, padding:'8px 6px'}}>
-        <div style={{fontSize:9, color:'var(--amber)', fontWeight:600}}>{date.toLocaleString('en-US',{month:'short'}).toUpperCase()}</div>
-        <div className="bebas" style={{fontSize:24, color:'#fff'}}>{date.getDate()}</div>
+    <div style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+      <div className="no-row-border"><EventRow ev={rsvp.events} going={!past} /></div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '0 0 16px', fontSize: 14, color: 'var(--brand-slate)' }}>
+        <span>{past ? 'You went' : 'You’re going'} with {rsvp.kid_count} kid{rsvp.kid_count === 1 ? '' : 's'}</span>
+        {!past && (confirm
+          ? <><button className="btn btn-sm" style={{ background: 'var(--error)', color: '#fff' }} onClick={onCancel}>Yes, cancel my RSVP</button>
+              <button className="link-btn" style={{ minHeight: 44 }} onClick={() => setConfirm(false)}>Keep it</button></>
+          : <button className="link-btn" style={{ minHeight: 44, color: 'var(--error)' }} onClick={() => setConfirm(true)}>Can't make it</button>)}
       </div>
-      <div style={{flex:1, minWidth:180}}>
-        <Link to="/events" style={{fontWeight:600, fontSize:14, color:'var(--navy)', textDecoration:'none'}}>{rsvp.events.title}</Link>
-        <div style={{fontSize:12, color:'var(--muted)'}}>{rsvp.events.location} · {date.toLocaleTimeString('en-US',{hour:'numeric', minute:'2-digit'})} · {rsvp.kid_count} kid{rsvp.kid_count === 1 ? '' : 's'}</div>
-      </div>
-      {past ? <span className="badge badge-navy">Went</span> : (
-        <>
-          <span className="badge badge-green">✓ Going</span>
-          <button className="btn btn-sm" onClick={() => (confirm ? onCancel() : setConfirm(true))}
-            style={{background: confirm ? 'var(--red)' : 'transparent', color: confirm ? '#fff' : 'var(--red)', border:'1.5px solid var(--red-bg)'}}>
-            {confirm ? 'Confirm cancel' : "Can't make it"}
-          </button>
-        </>
-      )}
+    </div>
+  )
+}
+
+function Empty({ title, body, to, cta }) {
+  return (
+    <div style={{ padding: '32px 0', borderTop: '1px solid var(--border-subtle)', borderBottom: '1px solid var(--border-subtle)' }}>
+      <p style={{ fontSize: 17, fontWeight: 600, marginBottom: 6 }}>{title}</p>
+      {body && <p style={{ color: 'var(--brand-slate)', marginBottom: 16 }}>{body}</p>}
+      {to && <Link to={to} className="btn btn-primary btn-sm">{cta}</Link>}
     </div>
   )
 }
 
 export default function Dashboard() {
   const { user, member, kids, loading } = useAuth()
-  const [rsvps, setRsvps] = useState([])
-  const [savedActivities, setSavedActivities] = useState([])
-  const [activeTab, setActiveTab] = useState('overview')
+  const [params, setParams] = useSearchParams()
+  const tab = TABS.some(([k]) => k === params.get('tab')) ? params.get('tab') : 'home'
+  const setTab = t => setParams(t === 'home' ? {} : { tab: t })
+  const [rsvps, setRsvps] = useState(null)
+  const [hosting, setHosting] = useState([])
+  const [saved, setSaved] = useState([])
+  const [tribeEvents, setTribeEvents] = useState(null)
 
-  useEffect(() => { if (user) loadDashboardData() }, [user])
-
-  async function loadDashboardData() {
-    const { data: rsvpData } = await supabase.from('rsvps').select('*, events(*)').eq('member_id', user.id).order('created_at', { ascending: false })
-    setRsvps(rsvpData || [])
-    const { data: savedData } = await supabase.from('saved_activities').select('*, activities(*)').eq('member_id', user.id)
-    setSavedActivities(savedData || [])
+  async function load() {
+    const [{ data: r }, { data: h }, { data: s }] = await Promise.all([
+      supabase.from('rsvps').select('*, events(*)').eq('member_id', user.id),
+      supabase.from('events').select('*').eq('created_by', user.id).order('event_date'),
+      supabase.from('saved_activities').select('*, activities(*)').eq('member_id', user.id)
+    ])
+    setRsvps((r || []).filter(x => x.events).sort((a, b) => new Date(a.events.event_date) - new Date(b.events.event_date)))
+    setHosting((h || []).filter(e => !isPast(e)))
+    setSaved((s || []).filter(x => x.activities))
   }
+  useEffect(() => { if (user) load() }, [user])
+  useEffect(() => { if (user) loadEvents({ tribeId: member?.tribe_id || null }).then(l => setTribeEvents(l.slice(0, 3))) }, [user, member?.tribe_id])
 
   async function cancelRsvp(rsvp) {
     const { error } = await supabase.from('rsvps').delete().eq('id', rsvp.id).eq('member_id', user.id)
-    if (!error) { track('rsvp_cancel', { event_id: rsvp.event_id }); loadDashboardData() }
+    if (!error) { track('rsvp_cancel', { event_id: rsvp.event_id }); load() }
+  }
+  async function unsave(activity) {
+    await toggleSaved(user.id, activity.id, true)
+    setSaved(list => list.filter(x => x.activity_id !== activity.id))
   }
 
-  if (loading) return <div className="loading-center"><div className="spinner" style={{borderTopColor:'var(--navy)'}}/></div>
+  if (loading) return <div className="loading-center"><div className="spinner" /></div>
   if (!user) return <Navigate to="/" replace />
 
-  const upcomingRsvps = rsvps.filter(r => r.events && new Date(r.events.event_date) > new Date())
-  const pastRsvps = rsvps.filter(r => r.events && new Date(r.events.event_date) <= new Date())
-  const TABS = ['overview', 'events', 'activities', 'profile']
+  const upcoming = (rsvps || []).filter(r => !isPast(r.events))
+  const past = (rsvps || []).filter(r => isPast(r.events)).reverse()
+  const next = upcoming[0]
+  const sat = nextSaturday()
+  const stats = [[upcoming.length, 'Coming up', 'events'], [past.length, 'Saturdays so far', 'events'], [saved.length, 'Saved ideas', 'saved'], [kids.length, kids.length === 1 ? 'Kid' : 'Kids', 'profile']]
 
   return (
-    <div style={{background:'var(--gray)', minHeight:'100vh'}}>
-      <div style={{background:'var(--navy)', padding:'clamp(28px,5vw,48px) 1.5rem'}}>
-        <div style={{maxWidth:1080, margin:'0 auto', display:'flex', alignItems:'center', gap:16, flexWrap:'wrap'}}>
-          <div style={{width:56, height:56, background:'var(--amber)', borderRadius:'50%', display:'flex', alignItems:'center', justifyContent:'center', fontSize:24}}>👨</div>
-          <div>
-            <div className="bebas" style={{fontSize:'clamp(22px,5vw,32px)', color:'#fff'}}>Hey {member?.first_name || 'Dad'}! 👋</div>
-            <div style={{color:'rgba(255,255,255,0.5)', fontSize:14}}>{member?.city} · {kids.length} kid{kids.length !== 1 ? 's' : ''}</div>
+    <div>
+      <section className="section" style={{ paddingBottom: 0 }}>
+        <div className="section-inner">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' }}>
+            <div>
+              <div className="eyebrow slash-eyebrow">{member?.tribe ? <Link to={`/tribes/${member.tribe.slug}`} style={{ color: 'inherit', textDecoration: 'none' }}>{member.tribe.name} tribe</Link> : 'Your Saturdays'}</div>
+              <h1 className="display" style={{ fontSize: 'var(--fs-h1)', lineHeight: 'var(--lh-h1)', margin: '12px 0 8px' }}>Hey, {member?.first_name || 'Dad'}.</h1>
+              <p style={{ fontSize: 17, color: 'var(--brand-slate)' }}>{next ? `Next up: ${next.events.title}, ${fmt.long(next.events.event_date)}.` : 'Nothing on the calendar yet. Let’s fix that.'}</p>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {isStaff(member) && <Link to="/admin" className="btn btn-secondary btn-sm"><Settings size={18} strokeWidth={2} /> Admin</Link>}
+              <Link to="/events/new" className="btn btn-secondary btn-sm"><Plus size={18} strokeWidth={2} /> Host an event</Link>
+              <Link to="/events" className="btn btn-primary btn-sm">Find an event <ArrowRight size={18} strokeWidth={2} /></Link>
+            </div>
+          </div>
+          <div className="dash-tabs" role="tablist" aria-label="Dashboard sections">
+            {TABS.map(([k, label]) => (
+              <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{label}</button>
+            ))}
           </div>
         </div>
-        <div style={{maxWidth:1080, margin:'20px auto 0', display:'flex', gap:4, overflowX:'auto'}}>
-          {TABS.map(tab => (
-            <button key={tab} onClick={() => setActiveTab(tab)} style={{padding:'8px 18px', borderRadius:8, border:'none', cursor:'pointer', fontFamily:'inherit', fontSize:13, fontWeight:600, textTransform:'capitalize', whiteSpace:'nowrap', background: activeTab === tab ? 'var(--amber)' : 'rgba(255,255,255,0.08)', color: activeTab === tab ? 'var(--navy)' : 'rgba(255,255,255,0.6)'}}>
-              {tab === 'overview' ? '🏠 Overview' : tab === 'events' ? '📅 My Events' : tab === 'activities' ? '★ Saved' : '👤 Profile'}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div style={{maxWidth:1080, margin:'0 auto', padding:'clamp(20px,4vw,36px) 1.5rem'}}>
-        {activeTab === 'overview' && (
-          <div>
-            <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(140px,1fr))', gap:12, marginBottom:24}}>
-              {[{icon:'📅', val: upcomingRsvps.length, label:'Upcoming events', tab:'events'}, {icon:'🏕️', val: pastRsvps.length, label:'Events attended', tab:'events'}, {icon:'★', val: savedActivities.length, label:'Saved activities', tab:'activities'}, {icon:'👧', val: kids.length, label: `Kid${kids.length !== 1 ? 's' : ''} registered`, tab:'profile'}].map(stat => (
-                <button key={stat.label} onClick={() => setActiveTab(stat.tab)}
-                  style={{background:'#fff', borderRadius:12, padding:'16px', border:'1px solid var(--border)', textAlign:'center', cursor:'pointer', fontFamily:'inherit', transition:'all 0.15s'}}
-                  onMouseEnter={e => { e.currentTarget.style.borderColor='var(--amber)'; e.currentTarget.style.transform='translateY(-2px)' }}
-                  onMouseLeave={e => { e.currentTarget.style.borderColor='var(--border)'; e.currentTarget.style.transform='none' }}>
-                  <div style={{fontSize:24, marginBottom:6}}>{stat.icon}</div>
-                  <div className="bebas" style={{fontSize:32, color:'var(--navy)', lineHeight:1}}>{stat.val}</div>
-                  <div style={{fontSize:11, color:'var(--muted)', marginTop:4}}>{stat.label}</div>
+      </section>
+
+      <section className="section" style={{ paddingTop: 32 }}>
+        <div className="section-inner">
+          {rsvps === null && tab !== 'profile' ? <div className="loading-center"><div className="spinner" /></div> : <>
+
+          {tab === 'home' && <>
+            <div className="dash-stats">
+              {stats.map(([n, label, t]) => (
+                <button key={label} onClick={() => setTab(t)}>
+                  <span className="display">{n}</span><span>{label}</span>
                 </button>
               ))}
             </div>
-            <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(200px,1fr))', gap:12}}>
-              {[{icon:'📅', title:'Browse events', link:'/events', color:'var(--navy)'}, {icon:'🏕️', title:'Activity library', link:'/activities', color:'#2a5c3f'}, {icon:'📖', title:'Dad blog', link:'/blog', color:'#5340C0'}].map(item => (
-                <Link key={item.link} to={item.link} style={{textDecoration:'none', background:item.color, borderRadius:12, padding:'18px', display:'block'}}>
-                  <div style={{fontSize:28, marginBottom:8}}>{item.icon}</div>
-                  <div style={{fontWeight:600, fontSize:14, color:'#fff'}}>{item.title}</div>
-                </Link>
-              ))}
-            </div>
-          </div>
-        )}
-        {activeTab === 'events' && (
-          <div>
-            {upcomingRsvps.length === 0 && pastRsvps.length === 0 ? (
-              <div style={{background:'#fff', borderRadius:14, border:'1px solid var(--border)', padding:'48px 20px', textAlign:'center'}}>
-                <div style={{fontSize:48, marginBottom:16}}>📅</div><div style={{fontSize:18, fontWeight:600, color:'var(--navy)', marginBottom:8}}>No events yet</div>
-                <Link to="/events" className="btn btn-primary">Browse events</Link>
-              </div>
-            ) : (
-              <>
-                {upcomingRsvps.length > 0 && <div style={{fontSize:12, fontWeight:700, letterSpacing:1, color:'var(--muted)', margin:'0 0 10px'}}>UPCOMING</div>}
-                {upcomingRsvps.map(rsvp => <RsvpRow key={rsvp.id} rsvp={rsvp} onCancel={() => cancelRsvp(rsvp)} />)}
-                {pastRsvps.length > 0 && <div style={{fontSize:12, fontWeight:700, letterSpacing:1, color:'var(--muted)', margin:'24px 0 10px'}}>PAST</div>}
-                {pastRsvps.map(rsvp => <RsvpRow key={rsvp.id} rsvp={rsvp} past />)}
-              </>
-            )}
-          </div>
-        )}
-        {activeTab === 'activities' && (
-          <div>
-            {savedActivities.length === 0 ? (
-              <div style={{background:'#fff', borderRadius:14, border:'1px solid var(--border)', padding:'48px 20px', textAlign:'center'}}>
-                <div style={{fontSize:48, marginBottom:16}}>★</div><div style={{fontSize:18, fontWeight:600, color:'var(--navy)', marginBottom:8}}>No saved activities yet</div>
-                <Link to="/activities" className="btn btn-primary">Browse activities</Link>
-              </div>
-            ) : (
-              <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(240px,1fr))', gap:14}}>
-                {savedActivities.map(saved => saved.activities && (
-                  <div key={saved.id} style={{background:'#fff', border:'1px solid var(--border)', borderRadius:12, padding:18}}>
-                    <div style={{fontWeight:600, fontSize:14, color:'var(--navy)', marginBottom:6}}>{saved.activities.title}</div>
-                    <Link to={`/activities?activity=${saved.activity_id}`} className="btn btn-secondary btn-sm btn-full">View guide →</Link>
+
+            <div className="eyebrow" style={{ marginTop: 40 }}>{next ? 'Your next Saturday' : `This Saturday / ${fmt.day(sat)} ${fmt.mon(sat)}`}</div>
+            <h2 className="section-title" style={{ margin: '8px 0 16px' }}>{next ? 'See you there.' : 'Make a plan.'}</h2>
+            {next ? <div style={{ borderTop: '1px solid var(--border-subtle)' }}><EventRow ev={next.events} going /></div>
+              : tribeEvents === null ? <div className="loading-center"><div className="spinner" /></div>
+              : tribeEvents.length ? <div className="event-list">{tribeEvents.map(ev => <EventRow key={ev.id} ev={ev} />)}</div>
+              : <Empty title="Nothing scheduled in your tribe yet." body="Be the first. Any member can host a meetup." to="/events/new" cta="Host an event" />}
+
+            {hosting.length > 0 && <>
+              <div className="eyebrow" style={{ marginTop: 40 }}>You're hosting</div>
+              <div className="event-list" style={{ marginTop: 8 }}>
+                {hosting.map(ev => (
+                  <div key={ev.id} style={{ position: 'relative' }}>
+                    <EventRow ev={ev} />
+                    {ev.approval_status !== 'approved' && (
+                      <span className={`badge ${ev.approval_status === 'declined' ? 'badge-red' : 'badge-amber'}`} style={{ position: 'absolute', top: 8, right: 0 }}>
+                        {ev.approval_status === 'declined' ? 'Not approved' : 'Waiting for approval'}
+                      </span>
+                    )}
                   </div>
                 ))}
               </div>
+            </>}
+
+            {kids.some(k => !k.birth_year) && (
+              <div style={{ marginTop: 40, padding: 20, background: 'var(--surface-muted)', borderLeft: '3px solid var(--brand-orange)' }}>
+                <strong>Add your kids' birth years</strong> so hosts can plan for the right ages. <button className="link-btn" style={{ minHeight: 44 }} onClick={() => setTab('profile')}>Update profile</button>
+              </div>
             )}
-          </div>
-        )}
-        {activeTab === 'profile' && <ProfileEditor />}
-      </div>
+          </>}
+
+          {tab === 'events' && <>
+            <div className="eyebrow">Coming up</div>
+            <div style={{ marginTop: 8, borderTop: '1px solid var(--border-subtle)' }}>
+              {upcoming.length ? upcoming.map(r => <RsvpItem key={r.id} rsvp={r} onCancel={() => cancelRsvp(r)} />)
+                : <Empty title="No RSVPs yet." body="Pick a Saturday and bring the crew." to="/events" cta="Browse events" />}
+            </div>
+            {past.length > 0 && <>
+              <div className="eyebrow" style={{ marginTop: 40 }}>Saturdays so far</div>
+              <div style={{ marginTop: 8, borderTop: '1px solid var(--border-subtle)', opacity: 0.85 }}>
+                {past.map(r => <RsvpItem key={r.id} rsvp={r} past />)}
+              </div>
+            </>}
+          </>}
+
+          {tab === 'saved' && (saved.length
+            ? <div className="journal-grid">{saved.map(s => <ActivityCard key={s.id} activity={s.activities} saved onToggleSave={unsave} />)}</div>
+            : <Empty title="No saved ideas yet." body="Tap the bookmark on any activity to keep it here." to="/activities" cta="Browse activities" />)}
+
+          {tab === 'profile' && <ProfileEditor />}
+          </>}
+        </div>
+      </section>
     </div>
   )
 }
