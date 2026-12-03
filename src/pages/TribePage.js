@@ -24,6 +24,21 @@ function Lockup({ tribe, dark }) {
   )
 }
 
+function ChiefCard({ c, tribe }) {
+  return (
+    <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start', marginTop: 16 }}>
+      <div style={{ width: 56, height: 56, borderRadius: '50%', background: 'var(--surface-muted)', border: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, flexShrink: 0 }}>
+        {c.chief_name.split(' ').map(p => p[0]).join('').slice(0, 2)}
+      </div>
+      <div>
+        <div style={{ fontWeight: 700, fontSize: 17 }}>{c.chief_name}</div>
+        <div style={{ fontSize: 14, color: 'var(--brand-slate)' }}>Chief · {tribe.name} tribe</div>
+        {c.bio && <p style={{ fontSize: 15, marginTop: 6 }}>{c.bio}</p>}
+      </div>
+    </div>
+  )
+}
+
 function Waitlist({ tribe }) {
   const { user } = useAuth()
   const [email, setEmail] = useState(user?.email || '')
@@ -92,7 +107,7 @@ export default function TribePage({ onSignupClick }) {
         <div className="section-inner">
           {back}
           <div style={{ marginTop: 24 }}><Lockup tribe={tribe} dark /></div>
-          <div className="eyebrow eyebrow-dark" style={{ marginTop: 24 }}>Coming soon · {tribe.region}</div>
+          <div className="eyebrow eyebrow-dark" style={{ marginTop: 24 }}>Coming soon · {[tribe.state, tribe.country !== 'United States' && tribe.country].filter(Boolean).join(', ') || tribe.region}</div>
           <p style={{ fontSize: 19, maxWidth: 620, marginTop: 8, color: 'rgba(246,241,232,0.85)' }}>
             {tribe.tagline || `We're getting ${tribe.name} ready. Get on the list and you'll hear first when the first Saturday is on the calendar.`}
           </p>
@@ -101,7 +116,10 @@ export default function TribePage({ onSignupClick }) {
       </section>
       <section className="section">
         <div className="section-inner">
-          <h2 className="section-title">Want in?</h2>
+          <div className="eyebrow">Meet the chief</div>
+          {tribe.chiefs.length ? tribe.chiefs.map(c => <ChiefCard key={c.chief_name} c={c} tribe={tribe} />)
+            : <p style={{ marginTop: 8, marginBottom: 32, fontSize: 17 }}><strong>No chief yet.</strong> <span style={{ color: 'var(--brand-slate)' }}>It could be you. Tick the box below and we'll be in touch.</span></p>}
+          <h2 className="section-title" style={{ marginTop: 32 }}>Want in?</h2>
           <p className="section-sub">It takes one dad to start a tribe. Tell us you're interested, and tick the box if you'd like to lead it.</p>
           <Waitlist tribe={tribe} />
         </div>
@@ -152,20 +170,9 @@ export default function TribePage({ onSignupClick }) {
               )}
             </div>
             <div>
-              <div className="eyebrow">{tribe.chiefs.length > 1 ? 'Meet the leaders' : tribe.chiefs[0]?.role === 'owner' ? 'Meet the founder' : 'Meet the chief'}</div>
+              <div className="eyebrow">{tribe.chiefs.length > 1 ? 'Meet the chiefs' : 'Meet the chief'}</div>
               {tribe.chiefs.length === 0 ? <p style={{ marginTop: 12, color: 'var(--brand-slate)' }}>This tribe is run by the founding team for now. Interested in leading? <a href="mailto:daddurdayfunclub@gmail.com?subject=Chief">Let us know</a>.</p>
-                : tribe.chiefs.map(c => (
-                  <div key={c.chief_name} style={{ display: 'flex', gap: 14, alignItems: 'flex-start', marginTop: 16 }}>
-                    <div style={{ width: 56, height: 56, borderRadius: '50%', background: 'var(--surface-muted)', border: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, flexShrink: 0 }}>
-                      {c.chief_name.split(' ').map(p => p[0]).join('').slice(0, 2)}
-                    </div>
-                    <div>
-                      <div style={{ fontWeight: 700, fontSize: 17 }}>{c.chief_name}</div>
-                      <div style={{ fontSize: 14, color: 'var(--brand-slate)' }}>{c.role === 'owner' ? 'Founder' : 'Chief'} · {tribe.name} tribe</div>
-                      {c.bio && <p style={{ fontSize: 15, marginTop: 6 }}>{c.bio}</p>}
-                    </div>
-                  </div>
-                ))}
+                : tribe.chiefs.map(c => <ChiefCard key={c.chief_name} c={c} tribe={tribe} />)}
             </div>
           </div>
         </section>

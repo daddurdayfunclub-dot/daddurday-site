@@ -597,7 +597,7 @@ function TribesAdmin({ toast }) {
 
   async function save() {
     const row = { tagline: form.tagline || null, description: form.description || null, cover_url: form.cover_url || null }
-    if (isAdminLevel(me)) Object.assign(row, { name: form.name, region: form.region, status: form.status })
+    if (isAdminLevel(me)) Object.assign(row, { name: form.name, region: form.region, state: form.state || null, country: form.country || 'United States', status: form.status })
     const { error } = await supabase.from('tribes').update(row).eq('id', form.id)
     if (error) toast(error.message, 'error'); else { toast('Tribe page saved'); load() }
   }
@@ -660,7 +660,9 @@ function TribesAdmin({ toast }) {
             {isAdminLevel(me) && (
               <Row>
                 <Field label="Name"><input className="form-input" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} /></Field>
-                <Field label="Region"><input className="form-input" value={form.region || ''} onChange={e => setForm(f => ({ ...f, region: e.target.value }))} /></Field>
+                <Field label="Region" hint="Shown on cards, e.g. Coastal California"><input className="form-input" value={form.region || ''} onChange={e => setForm(f => ({ ...f, region: e.target.value }))} /></Field>
+                <Field label="State / province" hint="Used for the tribe filter"><input className="form-input" maxLength={60} value={form.state || ''} onChange={e => setForm(f => ({ ...f, state: e.target.value }))} /></Field>
+                <Field label="Country"><input className="form-input" maxLength={60} value={form.country || 'United States'} onChange={e => setForm(f => ({ ...f, country: e.target.value }))} /></Field>
                 <Field label="Status"><select className="form-select" value={form.status} onChange={e => setForm(f => ({ ...f, status: e.target.value }))}><option value="live">Live</option><option value="planned">Planned (waitlist)</option></select></Field>
               </Row>
             )}

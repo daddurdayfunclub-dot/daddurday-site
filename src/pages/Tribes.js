@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Check } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
-import { loadTribes } from '../lib/tribes'
+import { loadTribes, areaOf } from '../lib/tribes'
 import TribeCards from '../components/TribeCards'
 
 function StartTribe() {
@@ -37,7 +37,10 @@ function StartTribe() {
 export default function Tribes() {
   const { member } = useAuth()
   const [tribes, setTribes] = useState(null)
+  const [area, setArea] = useState('all')
   useEffect(() => { loadTribes().then(setTribes) }, [])
+  const areas = [...new Set((tribes || []).map(areaOf))].sort((a, b) => a.localeCompare(b))
+  const shown = (tribes || []).filter(t => area === 'all' || areaOf(t) === area || t.id === member?.tribe_id)
 
   return (
     <div>
@@ -52,7 +55,16 @@ export default function Tribes() {
       </section>
       <section className="section" style={{ paddingTop: 0 }}>
         <div className="section-inner">
-          {tribes === null ? <div className="loading-center"><div className="spinner" /></div> : <TribeCards tribes={tribes} myTribeId={member?.tribe_id} />}
+          {areas.length > 1 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20, flexWrap: 'wrap' }}>
+              <label className="form-label" htmlFor="tribe-area" style={{ margin: 0 }}>State or country</label>
+              <select id="tribe-area" className="form-select" style={{ width: 'auto', minWidth: 220 }} value={area} onChange={e => setArea(e.target.value)}>
+                <option value="all">All ({tribes.length} tribes)</option>
+                {areas.map(a => <option key={a} value={a}>{a} ({tribes.filter(t => areaOf(t) === a).length})</option>)}
+              </select>
+            </div>
+          )}
+          {tribes === null ? <div className="loading-center"><div className="spinner" /></div> : <TribeCards tribes={shown} myTribeId={member?.tribe_id} hideStart={area !== 'all'} />}
         </div>
       </section>
       <section className="section section-dark" id="start">
