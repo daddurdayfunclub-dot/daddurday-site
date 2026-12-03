@@ -71,13 +71,15 @@ export function Privacy() {
       <ul>
         <li><p><strong>About you:</strong> first name, email, city or neighborhood, and optional answers like your favorite activity and how you heard about us.</p></li>
         <li><p><strong>About your kids:</strong> optional first name, and birth month and year so we can show ages. We collect this from you, the parent, not from children.</p></li>
-        <li><p><strong>Your activity:</strong> events you RSVP to, who's coming with you, waiver acceptance and photo preference, and activities you save.</p></li>
+        <li><p><strong>Your activity:</strong> events you RSVP to or host, who's coming with you, check-ins at events, waiver acceptance and photo preference, activities you save, and messages you send to other members.</p></li>
         <li><p><strong>Site usage:</strong> pages viewed, the site that sent you here, and basic actions like opening the signup form. We use our own simple analytics, with no advertising trackers and no third-party cookies.</p></li>
       </ul>
       <h2>Who can see what</h2>
       <ul>
-        <li><p><strong>Kids' names are never public.</strong> Other members see your first name and last initial plus your kids' ages, never their names.</p></li>
-        <li><p>The chief hosting an event you RSVP to can see your name, email and the kids you're bringing, so they can run the event safely.</p></li>
+        <li><p><strong>Kids' names are never public.</strong> Signed-in members can see your profile: first name and last initial, tribe, kids' ages (never names), your "About" and the Saturdays you've joined. You can hide your profile in Dashboard → Profile.</p></li>
+        <li><p>Whoever hosts an event you RSVP to, plus the club's organizers, can see your name, email and the kids you're bringing, so they can run the event safely.</p></li>
+        <li><p><strong>Messages are private</strong> between you and the other member. Organizers only read a conversation if one of you reports it, to keep the club safe. Reports are private too: the member reported never sees who sent it.</p></li>
+        <li><p>You can block any member. You then won't see each other on profiles or who's-going lists, and they can't message you.</p></li>
         <li><p>Club admins can see member details to run the club.</p></li>
       </ul>
       <h2>How we use it</h2>
@@ -88,7 +90,7 @@ export function Privacy() {
       <ul>
         <li><p>Edit your profile and kids any time from your dashboard.</p></li>
         <li><p>Delete your account from Dashboard → Profile. That permanently removes your profile, kids, RSVPs and saved activities.</p></li>
-        <li><p>Unsubscribe from club newsletters with the link in any newsletter. You'll still get emails about events you RSVP to.</p></li>
+        <li><p>Turn off the weekly email, message emails and host alerts in Dashboard → Profile. You'll still get emails about events you RSVP to.</p></li>
         <li><p>Ask us for a copy of your data, or for anything else, by email.</p></li>
       </ul>
       <h2>Kids</h2>

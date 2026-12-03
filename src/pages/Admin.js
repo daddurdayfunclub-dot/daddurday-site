@@ -764,7 +764,7 @@ function MemberHistory({ person, onClose }) {
     supabase.from('member_audit').select('*').eq('member_id', person.id).order('created_at', { ascending: false }).limit(500).then(({ data }) => setRows(data || []))
   }, [person.id])
   const LABEL = { joined: 'Joined', tribe_changed: 'Tribe changed', role_changed: 'Role changed', rsvp: 'RSVP', rsvp_cancelled: 'Cancelled RSVP', rsvp_removed_by_host: 'RSVP removed by host',
-    hosted_event: 'Hosted an event', waitlist_joined: 'Joined a waitlist', reported: 'Was reported', suspended: 'Suspended', unsuspended: 'Unsuspended', blocked_member: 'Blocked a member', messaged_attendees: 'Messaged attendees', attended: 'Checked in at event', attendance_cleared: 'Check-in removed', event_approved: 'Event approved', event_declined: 'Event declined', event_pending: 'Event pending',
+    hosted_event: 'Hosted an event', waitlist_joined: 'Joined a waitlist', reported: 'Was reported', messages_reviewed: 'Messages reviewed (report)', suspended: 'Suspended', unsuspended: 'Unsuspended', blocked_member: 'Blocked a member', messaged_attendees: 'Messaged attendees', attended: 'Checked in at event', attendance_cleared: 'Check-in removed', event_approved: 'Event approved', event_declined: 'Event declined', event_pending: 'Event pending',
     move_requested: 'Asked to move', move_recommended: 'Move recommended', move_approved: 'Move approved', move_declined: 'Move declined' }
   const describe = r => {
     const d = r.detail || {}
@@ -878,7 +878,7 @@ function MembersAdmin({ toast }) {
 // ---------- Stats ----------
 
 const EMAIL_LABEL = {
-  rsvp_confirmed: 'RSVP confirmation', report_new: 'Report alert', noshow_member: 'We missed you', noshow_alert: 'No-show alert', waitlist_promoted: 'Moved up from waitlist', weekly_digest: 'Weekly digest', event_reminder: 'Day-before reminder', rsvp_cancelled: 'RSVP cancelled', rsvp_removed: 'RSVP removed by host',
+  rsvp_confirmed: 'RSVP confirmation', new_message: 'New message', report_new: 'Report alert', noshow_member: 'We missed you', noshow_alert: 'No-show alert', waitlist_promoted: 'Moved up from waitlist', weekly_digest: 'Weekly digest', event_reminder: 'Day-before reminder', rsvp_cancelled: 'RSVP cancelled', rsvp_removed: 'RSVP removed by host',
   host_rsvp: 'New RSVP (to host)', host_cancel: 'Cancellation (to host)', host_message: 'Host message', event_changed: 'Event changed',
   event_cancelled: 'Event cancelled', event_pending: 'Event to review', event_approved: 'Event approved', event_declined: 'Event declined',
   welcome: 'Welcome', new_member: 'New member alert', tribe_changed: 'Tribe changed', move_request: 'Move request', move_declined: 'Move declined', contact: 'Contact form'
@@ -891,6 +891,11 @@ function ReportsAdmin({ toast }) {
   const [rows, setRows] = useState(null)
   const [show, setShow] = useState('open')
   const [notes, setNotes] = useState({})
+  const [thread, setThread] = useState(null)
+  async function readThread(r) {
+    const { data, error } = await supabase.rpc('report_thread', { p_report: r.id })
+    if (error) toast(error.message, 'error'); else setThread({ report: r, msgs: data || [] })
+  }
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('reports')
       .select('*, member:members!reports_member_id_fkey(id, first_name, suspended_at), event:events(id, title, is_active), reporter:members!reports_reporter_id_fkey(id, first_name)')
@@ -924,6 +929,21 @@ function ReportsAdmin({ toast }) {
         <button className="btn btn-sm" style={pill(show === 'open')} onClick={() => setShow('open')}>Open ({open.length})</button>
         <button className="btn btn-sm" style={pill(show === 'closed')} onClick={() => setShow('closed')}>Closed</button>
       </div>
+      {thread && (
+        <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setThread(null)}>
+          <div className="modal" role="dialog" aria-modal="true" style={{ maxWidth: 560 }}>
+            <button className="modal-close" onClick={() => setThread(null)} aria-label="Close">×</button>
+            <div className="modal-title">Messages: {thread.report.reporter?.first_name} and {thread.report.member?.first_name}</div>
+            <div className="modal-sub">Shown because of this report. Viewing is recorded in {thread.report.member?.first_name}'s history.</div>
+            {thread.msgs.length === 0 ? <p style={{ color: 'var(--muted)' }}>They haven't messaged each other.</p>
+              : <div style={{ maxHeight: '55vh', overflowY: 'auto' }}>{thread.msgs.map((m, i) => (
+                <div key={i} style={{ padding: '8px 0', borderBottom: '1px solid var(--border)' }}>
+                  <div style={{ fontSize: 12, color: 'var(--muted)' }}><strong style={{ color: 'var(--navy)' }}>{m.sender_name}</strong> · {fmtDate(m.created_at)}</div>
+                  <div style={{ fontSize: 15, whiteSpace: 'pre-wrap' }}>{m.body}</div>
+                </div>))}</div>}
+          </div>
+        </div>
+      )}
       {list.length === 0 ? <div style={{ ...card, color: 'var(--muted)' }}>{show === 'open' ? 'No open reports. Good.' : 'Nothing closed yet.'}</div>
         : list.map(r => (
           <div key={r.id} style={{ ...card, borderLeft: `4px solid ${r.category === 'safety' ? 'var(--error)' : 'var(--brand-orange)'}` }}>
@@ -948,6 +968,7 @@ function ReportsAdmin({ toast }) {
                   <button className="btn btn-primary btn-sm" onClick={() => close(r, 'resolved')}>Mark resolved</button>
                   <button className="btn btn-secondary btn-sm" onClick={() => close(r, 'dismissed')}>Dismiss</button>
                   {isAdminLevel(me) && r.member && !r.member.suspended_at && <button className="btn btn-sm" style={{ border: '1px solid var(--error)', color: 'var(--error)', background: 'transparent' }} onClick={() => suspend(r)}>Suspend {r.member.first_name}</button>}
+                  {isAdminLevel(me) && r.member && r.reporter && <button className="btn btn-secondary btn-sm" onClick={() => readThread(r)}>Read their messages</button>}
                   {isAdminLevel(me) && r.event?.is_active && <button className="btn btn-sm" style={{ border: '1px solid var(--error)', color: 'var(--error)', background: 'transparent' }} onClick={() => hideEvent(r)}>Hide event</button>}
                 </div>
               </div>

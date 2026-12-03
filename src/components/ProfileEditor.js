@@ -96,7 +96,7 @@ function KidRow({ kid, onSaved, onDeleted }) {
 export default function ProfileEditor() {
   const { user, member, kids, refreshMemberData, deleteAccount } = useAuth()
   const navigate = useNavigate()
-  const [form, setForm] = useState({ first_name: member?.first_name || '', city: member?.city || '', favorite_activity: member?.favorite_activity || '', bio: member?.bio || '', email_alerts: member?.email_alerts !== false, weekly_digest: member?.weekly_digest !== false, show_profile: member?.show_profile !== false })
+  const [form, setForm] = useState({ first_name: member?.first_name || '', city: member?.city || '', favorite_activity: member?.favorite_activity || '', bio: member?.bio || '', email_alerts: member?.email_alerts !== false, weekly_digest: member?.weekly_digest !== false, show_profile: member?.show_profile !== false, message_emails: member?.message_emails !== false })
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
   const [adding, setAdding] = useState(false)
@@ -122,6 +122,7 @@ export default function ProfileEditor() {
       favorite_activity: form.favorite_activity.trim().slice(0, 120) || null,
       email_alerts: form.email_alerts,
       weekly_digest: form.weekly_digest,
+      message_emails: form.message_emails,
       bio: form.bio.trim().slice(0, 500) || null,
       show_profile: form.show_profile
     }).eq('id', user.id)
@@ -164,6 +165,10 @@ export default function ProfileEditor() {
         <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', minHeight: 44, cursor: 'pointer', marginBottom: 8, fontSize: 15 }}>
           <input type="checkbox" checked={form.weekly_digest} onChange={e => setForm(f => ({ ...f, weekly_digest: e.target.checked }))} style={{ width: 20, height: 20, marginTop: 2, accentColor: 'var(--brand-navy)', flexShrink: 0 }} />
           <span>Thursday email: what's coming up in my tribe.</span>
+        </label>
+        <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', minHeight: 44, cursor: 'pointer', marginBottom: 8, fontSize: 15 }}>
+          <input type="checkbox" checked={form.message_emails} onChange={e => setForm(f => ({ ...f, message_emails: e.target.checked }))} style={{ width: 20, height: 20, marginTop: 2, accentColor: 'var(--brand-navy)', flexShrink: 0 }} />
+          <span>Email me when another dad sends me a message.</span>
         </label>
         <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', minHeight: 44, cursor: 'pointer', marginBottom: 16, fontSize: 15 }}>
           <input type="checkbox" checked={form.email_alerts} onChange={e => setForm(f => ({ ...f, email_alerts: e.target.checked }))} style={{ width: 20, height: 20, marginTop: 2, accentColor: 'var(--brand-navy)', flexShrink: 0 }} />

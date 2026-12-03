@@ -102,6 +102,13 @@ function render(r: Row): { subject: string; html: string } | null {
           (d.category === "safety" ? p("<strong>If a child may be in danger, call 911 first.</strong> Then review this report and consider suspending the account.") : "") +
           button(`${SITE}/admin?tab=reports`, "Review the report"), "You're getting this because you're an organizer.") };
     }
+    case "new_message":
+      return { subject: `${d.from} sent you a message`, html: layout("New message.", hi +
+        p(`<strong>${esc(d.from)}</strong> sent you a message on Daddurday:`) +
+        `<div style="background:${SAND};padding:16px 18px;margin:0 0 16px;font-size:16px;line-height:1.6">${para(d.snippet)}${String(d.snippet || "").length >= 160 ? "…" : ""}</div>` +
+        button(`${SITE}/messages/${esc(d.from_id)}`, "Reply") +
+        p(`<span style="font-size:14px;color:${SLATE}">Reply on the site so your email address stays private. Something wrong? You can report or block from the conversation.</span>`),
+        "You're getting this because someone messaged you. Turn these emails off in Email settings.") };
     case "event_reminder":
       return { subject: `Tomorrow: ${d.title}`, html: layout("See you tomorrow.", hi + p(`A quick reminder that you're going with ${kidsLine(d.kids || 0)}.`) + eventBlock(d) +
         button(eventUrl(d), "Directions and details") + p(`<span style="font-size:14px;color:${SLATE}">Can't make it? Cancel from the event page so the host knows.</span>`)) };

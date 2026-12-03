@@ -15,6 +15,7 @@ const BlogRedirect = lazy(() => import('./pages/Blog').then(m => ({ default: m.B
 const Contact = lazy(() => import('./pages/Contact'))
 const MemberProfile = lazy(() => import('./pages/MemberProfile'))
 const CheckIn = lazy(() => import('./pages/CheckIn'))
+const Messages = lazy(() => import('./pages/Messages'))
 const Activities = lazy(() => import('./pages/Activities'))
 const ActivityGuide = lazy(() => import('./pages/ActivityGuide'))
 const About = lazy(() => import('./pages/About'))
@@ -77,6 +78,8 @@ function AppContent() {
         <Route path="/events/:id/checkin" element={<CheckIn />} />
         <Route path="/events/:id" element={<EventDetail onSignupClick={openSignup} onLoginClick={openLogin} />} />
         <Route path="/contact" element={<Contact />} />
+        <Route path="/messages" element={<Messages />} />
+        <Route path="/messages/:memberId" element={<Messages />} />
         <Route path="/members/:id" element={<MemberProfile onSignupClick={() => setShowSignup(true)} onLoginClick={() => setShowLogin(true)} />} />
         <Route path="/journal" element={<BlogIndex />} />
         <Route path="/journal/:slug" element={<BlogPost />} />

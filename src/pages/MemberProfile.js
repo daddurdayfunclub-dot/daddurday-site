@@ -2,7 +2,7 @@
 // tribe, kids' ages (never names), about, Saturdays attended and hosted.
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, Flag, Ban } from 'lucide-react'
+import { ArrowLeft, Flag, Ban, MessageCircle } from 'lucide-react'
 import ReportModal from '../components/ReportModal'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
@@ -99,7 +99,10 @@ export default function MemberProfile({ onSignupClick, onLoginClick }) {
             This is how other members see you. <Link to="/dashboard?tab=profile" style={{ color: 'var(--accent-text)', fontWeight: 600 }}>Edit your profile</Link>
           </p>
         )}
-        {p.tribe_slug && <Link to={`/tribes/${p.tribe_slug}`} className="btn btn-secondary" style={{ marginTop: 24 }}>See the {p.tribe} tribe</Link>}
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 24 }}>
+          {!mine && !blocked && <Link to={`/messages/${p.id}`} className="btn btn-primary"><MessageCircle size={18} strokeWidth={2} /> Message {p.display_name.split(' ')[0]}</Link>}
+          {p.tribe_slug && <Link to={`/tribes/${p.tribe_slug}`} className="btn btn-secondary">See the {p.tribe} tribe</Link>}
+        </div>
         {!mine && (
           <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap', marginTop: 40, paddingTop: 16, borderTop: '1px solid var(--border-subtle)' }}>
             <button className="link-btn" onClick={() => setReporting(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44 }}><Flag size={18} strokeWidth={1.75} /> Report {p.display_name}</button>
