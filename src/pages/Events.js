@@ -4,7 +4,7 @@ import { MapPin, Plus } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
 import { CATEGORY_LIST } from '../lib/categories'
-import { loadEvents, fmt } from '../lib/events'
+import { loadEvents, fmt, isPaidEvent } from '../lib/events'
 import { loadTribes } from '../lib/tribes'
 import CategoryIcon from '../components/CategoryIcon'
 import EventRow from '../components/EventRow'
@@ -22,6 +22,8 @@ export default function Events() {
   const setCategory = c => { const p = Object.fromEntries(params); if (c === 'All') delete p.category; else p.category = c; setParams(p) }
   const setTribe = t => { const p = Object.fromEntries(params); p.tribe = t; setParams(p) }
   const when = params.get('when') === 'past' ? 'past' : 'upcoming'
+  const cost = ['free', 'paid'].includes(params.get('cost')) ? params.get('cost') : 'any'
+  const setCost = c => { const p = Object.fromEntries(params); if (c === 'any') delete p.cost; else p.cost = c; setParams(p) }
   const setWhen = w => { const p = Object.fromEntries(params); if (w === 'past') p.when = 'past'; else delete p.when; setParams(p) }
 
   useEffect(() => { loadEvents().then(setEvents); loadTribes().then(all => setTribes(all.filter(t => t.status === 'live'))) }, [])
@@ -44,7 +46,8 @@ export default function Events() {
   }, [when, past, user])
 
   const source = when === 'past' ? past : events
-  const filtered = useMemo(() => (source || []).filter(e => (category === 'All' || e.category === category) && (tribeSlug === 'all' || e.tribe?.slug === tribeSlug)), [source, category, tribeSlug])
+  const filtered = useMemo(() => (source || []).filter(e => (category === 'All' || e.category === category) && (tribeSlug === 'all' || e.tribe?.slug === tribeSlug)
+    && (cost === 'any' || (cost === 'paid') === isPaidEvent(e))), [source, category, tribeSlug, cost])
   // Group by local date
   const groups = useMemo(() => {
     const g = []
@@ -88,6 +91,14 @@ export default function Events() {
               <select value={tribeSlug} onChange={e => setTribe(e.target.value)} style={{ border: 'none', background: 'transparent', font: 'inherit', fontWeight: 600, color: 'inherit', cursor: 'pointer', minHeight: 40 }}>
                 <option value="all">All tribes</option>
                 {tribes.map(t => <option key={t.slug} value={t.slug}>{t.name}</option>)}
+              </select>
+            </label>
+            <label style={{ ...chip(cost !== 'any'), paddingRight: 4 }}>
+              <span className="sr-only">Cost</span>
+              <select value={cost} onChange={e => setCost(e.target.value)} style={{ border: 'none', background: 'transparent', font: 'inherit', fontWeight: 600, color: 'inherit', cursor: 'pointer', minHeight: 40 }}>
+                <option value="any">Free or paid</option>
+                <option value="free">Free only</option>
+                <option value="paid">Paid only</option>
               </select>
             </label>
             {['All', ...CATEGORY_LIST].map(c => (

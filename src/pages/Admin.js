@@ -13,6 +13,8 @@ import { CATEGORY_LIST } from '../lib/categories'
 import { ROLES, ROLE_INFO, roleOf, isOwner, isAdminLevel, isChief, isStaff } from '../lib/roles'
 import RichEditor from '../components/RichEditor'
 import CoverPhotoInput from '../components/CoverPhotoInput'
+import CostField, { costFromEvent, costError } from '../components/CostField'
+import { priceText } from '../lib/events'
 import { looksLikeHtml, legacyTextToHtml, sectionsToHtml } from '../lib/richText'
 import { CategoryTile } from '../components/CategoryIcon'
 import { Lock, Plus } from 'lucide-react'
@@ -120,13 +122,13 @@ const pill = active => ({ background: active ? 'var(--brand-navy)' : 'transparen
 
 const EMPTY_EVENT = {
   title: '', category: 'Explore', event_date: '', location: '', address: '', description: '',
-  max_spots: '', age_min: 0, age_max: 18, image_emoji: '🏕️', is_active: true, price: 'Free', end_time: '', tribe_id: ''
+  max_spots: '', age_min: 0, age_max: 18, image_emoji: '🏕️', is_active: true, end_time: '', tribe_id: '', cost: { paid: false, amount: '', per: 'family' }
 }
 
 function EventEditor({ initial, onClose, onSaved }) {
   const { member: me } = useAuth()
   const [form, setForm] = useState(initial.id
-    ? { ...initial, event_date: toLocalInput(initial.event_date), max_spots: initial.max_spots ?? '', price: initial.price || 'Free',
+    ? { ...initial, event_date: toLocalInput(initial.event_date), max_spots: initial.max_spots ?? '', cost: costFromEvent(initial),
         end_time: initial.end_date ? toLocalInput(initial.end_date).slice(11, 16) : '', tribe_id: initial.tribe_id || '' }
     : EMPTY_EVENT)
   const [tribes, setTribes] = useState([])
@@ -142,6 +144,7 @@ function EventEditor({ initial, onClose, onSaved }) {
 
   async function save() {
     if (!form.title || !form.event_date || !form.location) { setError('Title, date/time and location are required.'); return }
+    if (costError(form.cost)) { setError(costError(form.cost)); return }
     if (!form.tribe_id) { setError('Pick a tribe so the event shows on that tribe\'s Events page.'); return }
     const endDate = form.end_time ? new Date(`${form.event_date.slice(0, 10)}T${form.end_time}`) : null
     if (endDate && endDate <= new Date(form.event_date)) { setError('End time needs to be after the start time.'); return }
@@ -160,7 +163,9 @@ function EventEditor({ initial, onClose, onSaved }) {
       cover_url: form.cover_url || null,
       is_active: !!form.is_active,
       tribe_id: form.tribe_id,
-      price: (form.price || '').trim().slice(0, 60) || 'Free',
+      price: form.cost.paid ? priceText(form.cost.amount, form.cost.per) : 'Free',
+      price_amount: form.cost.paid ? Math.round(Number(form.cost.amount) * 100) / 100 : null,
+      price_per: form.cost.paid ? form.cost.per : null,
       end_date: endDate ? endDate.toISOString() : null
     }
     const { error } = initial.id
@@ -190,8 +195,8 @@ function EventEditor({ initial, onClose, onSaved }) {
             {tribes.map(t => <option key={t.id} value={t.id}>{t.name}{t.status !== 'live' ? ' (not live yet)' : ''}</option>)}
           </select>
         </Field>
-        <Field label="Cost" hint="'Free', or e.g. '$10 per family, cash at the event'"><input className="form-input" maxLength={60} value={form.price} onChange={e => set('price', e.target.value)} /></Field>
       </Row>
+      <CostField id="admin-cost" value={form.cost} onChange={v => set('cost', v)} />
       <Field label="Location name *" hint="Short name shown on the event card"><input className="form-input" value={form.location} onChange={e => set('location', e.target.value)} placeholder="Doheny State Beach" /></Field>
       <Field label="Street address" hint="Used for the map and directions"><input className="form-input" value={form.address || ''} onChange={e => set('address', e.target.value)} placeholder="25300 Dana Point Harbor Dr, Dana Point, CA 92629" /></Field>
       <CoverPhotoInput value={form.cover_url || ''} onChange={v => set('cover_url', v)} folder="events" />

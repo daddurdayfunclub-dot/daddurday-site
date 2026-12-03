@@ -455,3 +455,9 @@ label:focus-within .switch { outline: 3px solid var(--brand-orange); outline-off
 .when-toggle { display: inline-flex; border: 1px solid var(--border-subtle); border-radius: var(--radius); overflow: hidden; }
 .when-toggle button { min-height: 44px; padding: 0 16px; border: 0; background: transparent; font: inherit; font-weight: 600; font-size: 14px; color: var(--brand-navy); cursor: pointer; }
 .when-toggle button[aria-pressed="true"] { background: var(--brand-navy); color: var(--brand-sand); }
+.cost-field { display: flex; gap: 8px; flex-wrap: wrap; }
+.cost-field > .form-select:first-child { flex: 0 0 120px; }
+.cost-amount { position: relative; flex: 0 0 120px; }
+.cost-amount span { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-weight: 600; color: var(--brand-slate); pointer-events: none; }
+.cost-amount input { padding-left: 26px; width: 100%; }
+.cost-field > .form-select:last-child:not(:first-child) { flex: 1 1 140px; }

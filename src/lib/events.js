@@ -121,3 +121,16 @@ export function repeatDates(dateStr, rule, count) {
 
 // "$10", "$5 per kid" count as paid; "Free", "$0", empty do not
 export const isPaidPrice = p => !!p && /[1-9]/.test(p) && !/^\s*free/i.test(p)
+
+// Structured cost: price_amount + price_per. The price text ("$10 per family") is kept in sync for display.
+export const PRICE_PER = { family: 'per family', kid: 'per kid', person: 'per person' }
+export const money = n => `$${Number(n) % 1 ? Number(n).toFixed(2) : Number(n)}`
+export const priceText = (amount, per) => (Number(amount) > 0 ? `${money(amount)} ${PRICE_PER[per] || PRICE_PER.family}` : 'Free')
+export const isPaidEvent = ev => Number(ev?.price_amount) > 0 || isPaidPrice(ev?.price)
+// What one RSVP owes at the door
+export function amountOwed(ev, r) {
+  const a = Number(ev?.price_amount)
+  if (!(a > 0)) return null
+  const kids = Number(r.kid_count) || 0, adults = Number(r.adult_count) || 1
+  return ev.price_per === 'kid' ? a * kids : ev.price_per === 'person' ? a * (kids + adults) : a
+}

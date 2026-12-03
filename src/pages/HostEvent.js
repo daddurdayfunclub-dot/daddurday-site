@@ -11,7 +11,8 @@ import { CATEGORY_LIST } from '../lib/categories'
 import CategoryIcon from '../components/CategoryIcon'
 import { useEffect } from 'react'
 import { loadTribes } from '../lib/tribes'
-import { repeatDates, REPEAT_LABEL } from '../lib/events'
+import { repeatDates, REPEAT_LABEL, priceText } from '../lib/events'
+import CostField, { costError } from '../components/CostField'
 
 export default function HostEvent({ onSignupClick, onLoginClick }) {
   const { user, member, loading } = useAuth()
@@ -19,7 +20,7 @@ export default function HostEvent({ onSignupClick, onLoginClick }) {
   const [params] = useSearchParams()
   const [form, setForm] = useState({
     title: '', category: CATEGORY_LIST.includes(params.get('category')) ? params.get('category') : '',
-    date: '', start: '09:00', end: '11:00', location: '', address: '', description: '', age_min: 3, age_max: 14, max_spots: '12', repeat: '', count: 4, price: ''
+    date: '', start: '09:00', end: '11:00', location: '', address: '', description: '', age_min: 3, age_max: 14, max_spots: '12', repeat: '', count: 4, cost: { paid: false, amount: '', per: 'family' }
   })
   const [tribes, setTribes] = useState([])
   const [tribeId, setTribeId] = useState('')
@@ -52,6 +53,7 @@ export default function HostEvent({ onSignupClick, onLoginClick }) {
     const end = form.end ? new Date(`${form.date}T${form.end}`) : null
     if (start < new Date()) { setError('Pick a date and time in the future.'); return }
     if (end && end <= start) { setError('End time needs to be after the start time.'); return }
+    if (costError(form.cost)) { setError(costError(form.cost)); return }
     setSaving(true); setError('')
     const dates = repeatDates(form.date, form.repeat || null, form.repeat ? Math.min(12, Math.max(2, parseInt(form.count, 10) || 2)) : 1)
     const seriesId = form.repeat ? crypto.randomUUID() : null
@@ -61,7 +63,9 @@ export default function HostEvent({ onSignupClick, onLoginClick }) {
       description: form.description.trim().slice(0, 4000) || null,
       age_min: parseInt(form.age_min, 10) || 0, age_max: parseInt(form.age_max, 10) || 18,
       max_spots: form.max_spots ? Math.max(1, parseInt(form.max_spots, 10)) : null,
-      price: form.price.trim().slice(0, 60) || 'Free', is_active: true, created_by: user.id, tribe_id: tribeId || null,
+      price: form.cost.paid ? priceText(form.cost.amount, form.cost.per) : 'Free',
+      price_amount: form.cost.paid ? Math.round(Number(form.cost.amount) * 100) / 100 : null, price_per: form.cost.paid ? form.cost.per : null,
+      is_active: true, created_by: user.id, tribe_id: tribeId || null,
       approval_status: staff ? 'approved' : 'pending',
       series_id: seriesId, repeat_rule: form.repeat || null
     }
@@ -156,9 +160,7 @@ export default function HostEvent({ onSignupClick, onLoginClick }) {
             <input id="h-spots" type="number" min="1" max="200" className="form-input" value={form.max_spots} onChange={e => set('max_spots', e.target.value)} />
             <div className="form-hint">Leave blank for no limit</div></div>
         </div>
-        <div className="form-group"><label className="form-label" htmlFor="h-price">Cost</label>
-          <input id="h-price" className="form-input" maxLength={60} value={form.price} onChange={e => set('price', e.target.value)} placeholder="Free" />
-          <div className="form-hint">Leave blank if it's free. If there's a cost (like "$10 per family for supplies"), you collect it at the event in cash or Venmo. Nothing is paid through the site.</div></div>
+        <CostField id="h-cost" value={form.cost} onChange={v => set('cost', v)} />
 
         <div style={{ background: 'var(--surface-white)', border: '1px solid var(--border-subtle)', padding: 16, borderRadius: 'var(--radius)', fontSize: 14, lineHeight: 1.55, margin: '8px 0 24px' }}>
           As host, you'll welcome families and follow the <Link to="/code-of-conduct">Code of Conduct</Link>. Every parent supervises their own kids.

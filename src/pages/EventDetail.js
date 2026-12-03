@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowRight, CalendarDays, MapPin, Users, Clock, Calendar, Sh
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
 import { track } from '../lib/track'
-import { decorate, fmt, timeRange, ageRange, duration, downloadIcs, shareEvent, LIVE_TRIBE, isPaidPrice } from '../lib/events'
+import { decorate, fmt, timeRange, ageRange, duration, downloadIcs, shareEvent, LIVE_TRIBE, isPaidEvent } from '../lib/events'
 import CategoryIcon from '../components/CategoryIcon'
 import RSVPModal from '../components/RSVPModal'
 import MessageAttendees from '../components/MessageAttendees'
@@ -322,7 +322,7 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
                       <div style={{ fontWeight: 700 }}>{a.members?.first_name || 'Member'}</div>
                       <div style={{ color: 'var(--brand-slate)' }}>{a.adult_count || 1} adult{(a.adult_count || 1) > 1 ? 's' : ''}{a.kids.length ? ` · ${a.kids.map(k => `${k.name || 'Kid'} (${ageOf(k) ?? '?'})`).join(', ')}` : a.kid_count ? ` · ${a.kid_count} kid${a.kid_count > 1 ? 's' : ''}` : ''}</div>
                     </div>
-                    {isPaidPrice(ev.price) && a.paid_at ? <span className="badge">Paid</span> : null}
+                    {isPaidEvent(ev) && a.paid_at ? <span className="badge">Paid</span> : null}
                     {a.checked_in_at ? <span className="badge badge-green">Here</span> : null}
                   </div>
                   ))}
