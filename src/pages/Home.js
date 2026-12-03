@@ -5,12 +5,11 @@ import { useAuth } from '../lib/AuthContext'
 import { supabase } from '../lib/supabase'
 import { loadEvents, LIVE_TRIBE, nextSaturday, fmt } from '../lib/events'
 import { loadTribes } from '../lib/tribes'
-import TribeCards from '../components/TribeCards'
+import ScrollStory from '../components/ScrollStory'
 import { CATEGORY_LIST } from '../lib/categories'
 import CategoryIcon from '../components/CategoryIcon'
 import EventRow from '../components/EventRow'
 import mark from '../brand/mark-primary.svg'
-import markReverse from '../brand/mark-reverse.svg'
 
 export default function Home({ onSignupClick }) {
   const { user, member } = useAuth()
@@ -96,46 +95,7 @@ export default function Home({ onSignupClick }) {
         </section>
 
         <div className="home-rest">
-          {/* Story quote */}
-          <section className="section section-dark">
-            <div className="section-inner split-2">
-              <div>
-                <div className="eyebrow eyebrow-dark">The reason we started</div>
-                <p className="display" style={{ fontSize: 'var(--fs-h2)', lineHeight: 1.05, margin: '16px 0 20px' }}>“We could though. We just have to decide to.”</p>
-                <p style={{ color: 'rgba(246,241,232,0.85)', maxWidth: 420, marginBottom: 20 }}>One small decision can turn an ordinary Saturday into something they remember.</p>
-                <Link to="/our-story" style={{ color: 'var(--brand-orange)', fontWeight: 700, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44 }}>
-                  Read our story <ArrowRight size={18} strokeWidth={2} />
-                </Link>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'center' }}>
-                <img src={markReverse} alt="" width="320" height="171" style={{ width: '100%', maxWidth: 320, height: 'auto', opacity: 0.95 }} />
-              </div>
-            </div>
-          </section>
-
-          {/* Tribes */}
-          <section className="section">
-            <div className="section-inner">
-              <div className="eyebrow">One club / many tribes</div>
-              <h2 className="section-title" style={{ marginTop: 8 }}>Local by design.</h2>
-              <p className="section-sub">Different places. Different Saturdays. Same club.</p>
-              <TribeCards tribes={tribes} myTribeId={member?.tribe_id} />
-            </div>
-          </section>
-
-          {/* Join CTA */}
-          <section className="section section-alt">
-            <div className="section-inner" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 24, flexWrap: 'wrap' }}>
-              <div>
-                <div className="eyebrow">The next Saturday is yours.</div>
-                <h2 className="section-title" style={{ marginTop: 8, marginBottom: 4 }}>Show up. Have fun.</h2>
-                <p style={{ color: 'var(--brand-slate)' }}>Start with one Saturday.</p>
-              </div>
-              {user
-                ? <Link to="/events" className="btn btn-primary">Find an event <ArrowRight size={18} strokeWidth={2} /></Link>
-                : <button onClick={onSignupClick} className="btn btn-primary">Join free <ArrowRight size={18} strokeWidth={2} /></button>}
-            </div>
-          </section>
+          <ScrollStory tribes={tribes} events={events} myTribeId={member?.tribe_id} user={user} onSignupClick={onSignupClick} />
         </div>
       </div>
     </div>
