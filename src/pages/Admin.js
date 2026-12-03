@@ -120,19 +120,31 @@ const pill = active => ({ background: active ? 'var(--brand-navy)' : 'transparen
 
 const EMPTY_EVENT = {
   title: '', category: 'Explore', event_date: '', location: '', address: '', description: '',
-  max_spots: '', age_min: 0, age_max: 18, image_emoji: '🏕️', is_active: true
+  max_spots: '', age_min: 0, age_max: 18, image_emoji: '🏕️', is_active: true, price: 'Free', end_time: '', tribe_id: ''
 }
 
 function EventEditor({ initial, onClose, onSaved }) {
+  const { member: me } = useAuth()
   const [form, setForm] = useState(initial.id
-    ? { ...initial, event_date: toLocalInput(initial.event_date), max_spots: initial.max_spots ?? '' }
+    ? { ...initial, event_date: toLocalInput(initial.event_date), max_spots: initial.max_spots ?? '', price: initial.price || 'Free',
+        end_time: initial.end_date ? toLocalInput(initial.end_date).slice(11, 16) : '', tribe_id: initial.tribe_id || '' }
     : EMPTY_EVENT)
+  const [tribes, setTribes] = useState([])
+  useEffect(() => {
+    supabase.from('tribes').select('id, name, status').order('name').then(({ data }) => {
+      setTribes(data || [])
+      setForm(f => f.tribe_id ? f : { ...f, tribe_id: me?.tribe_id || (data || []).find(t => t.status === 'live')?.id || '' })
+    })
+  }, [me?.tribe_id])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
 
   async function save() {
     if (!form.title || !form.event_date || !form.location) { setError('Title, date/time and location are required.'); return }
+    if (!form.tribe_id) { setError('Pick a tribe so the event shows on that tribe\'s Events page.'); return }
+    const endDate = form.end_time ? new Date(`${form.event_date.slice(0, 10)}T${form.end_time}`) : null
+    if (endDate && endDate <= new Date(form.event_date)) { setError('End time needs to be after the start time.'); return }
     setSaving(true); setError('')
     const row = {
       title: form.title.trim(),
@@ -146,7 +158,10 @@ function EventEditor({ initial, onClose, onSaved }) {
       age_max: parseInt(form.age_max, 10) || 18,
       image_emoji: form.image_emoji || '🏕️',
       cover_url: form.cover_url || null,
-      is_active: !!form.is_active
+      is_active: !!form.is_active,
+      tribe_id: form.tribe_id,
+      price: (form.price || '').trim().slice(0, 60) || 'Free',
+      end_date: endDate ? endDate.toISOString() : null
     }
     const { error } = initial.id
       ? await supabase.from('events').update(row).eq('id', initial.id)
@@ -166,6 +181,16 @@ function EventEditor({ initial, onClose, onSaved }) {
             {EVENT_CATEGORIES.map(c => <option key={c}>{c}</option>)}
           </select>
         </Field>
+      </Row>
+      <Row>
+        <Field label="Ends at" hint="Optional, same day"><input className="form-input" type="time" value={form.end_time} onChange={e => set('end_time', e.target.value)} /></Field>
+        <Field label="Tribe *" hint="Where the event is listed">
+          <select className="form-select" value={form.tribe_id} onChange={e => set('tribe_id', e.target.value)}>
+            <option value="">Pick a tribe</option>
+            {tribes.map(t => <option key={t.id} value={t.id}>{t.name}{t.status !== 'live' ? ' (not live yet)' : ''}</option>)}
+          </select>
+        </Field>
+        <Field label="Cost" hint="'Free', or e.g. '$10 per family, cash at the event'"><input className="form-input" maxLength={60} value={form.price} onChange={e => set('price', e.target.value)} /></Field>
       </Row>
       <Field label="Location name *" hint="Short name shown on the event card"><input className="form-input" value={form.location} onChange={e => set('location', e.target.value)} placeholder="Doheny State Beach" /></Field>
       <Field label="Street address" hint="Used for the map and directions"><input className="form-input" value={form.address || ''} onChange={e => set('address', e.target.value)} placeholder="25300 Dana Point Harbor Dr, Dana Point, CA 92629" /></Field>

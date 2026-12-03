@@ -19,7 +19,7 @@ export default function HostEvent({ onSignupClick, onLoginClick }) {
   const [params] = useSearchParams()
   const [form, setForm] = useState({
     title: '', category: CATEGORY_LIST.includes(params.get('category')) ? params.get('category') : '',
-    date: '', start: '09:00', end: '11:00', location: '', address: '', description: '', age_min: 3, age_max: 14, max_spots: '12', repeat: '', count: 4
+    date: '', start: '09:00', end: '11:00', location: '', address: '', description: '', age_min: 3, age_max: 14, max_spots: '12', repeat: '', count: 4, price: ''
   })
   const [tribes, setTribes] = useState([])
   const [tribeId, setTribeId] = useState('')
@@ -61,7 +61,7 @@ export default function HostEvent({ onSignupClick, onLoginClick }) {
       description: form.description.trim().slice(0, 4000) || null,
       age_min: parseInt(form.age_min, 10) || 0, age_max: parseInt(form.age_max, 10) || 18,
       max_spots: form.max_spots ? Math.max(1, parseInt(form.max_spots, 10)) : null,
-      price: 'Free', is_active: true, created_by: user.id, tribe_id: tribeId || null,
+      price: form.price.trim().slice(0, 60) || 'Free', is_active: true, created_by: user.id, tribe_id: tribeId || null,
       approval_status: staff ? 'approved' : 'pending',
       series_id: seriesId, repeat_rule: form.repeat || null
     }
@@ -156,9 +156,12 @@ export default function HostEvent({ onSignupClick, onLoginClick }) {
             <input id="h-spots" type="number" min="1" max="200" className="form-input" value={form.max_spots} onChange={e => set('max_spots', e.target.value)} />
             <div className="form-hint">Leave blank for no limit</div></div>
         </div>
+        <div className="form-group"><label className="form-label" htmlFor="h-price">Cost</label>
+          <input id="h-price" className="form-input" maxLength={60} value={form.price} onChange={e => set('price', e.target.value)} placeholder="Free" />
+          <div className="form-hint">Leave blank if it's free. If there's a cost (like "$10 per family for supplies"), you collect it at the event in cash or Venmo. Nothing is paid through the site.</div></div>
 
         <div style={{ background: 'var(--surface-white)', border: '1px solid var(--border-subtle)', padding: 16, borderRadius: 'var(--radius)', fontSize: 14, lineHeight: 1.55, margin: '8px 0 24px' }}>
-          As host, you'll welcome families and follow the <Link to="/code-of-conduct">Code of Conduct</Link>. Every parent supervises their own kids. Events are free for now.
+          As host, you'll welcome families and follow the <Link to="/code-of-conduct">Code of Conduct</Link>. Every parent supervises their own kids.
         </div>
         <button type="submit" className="btn btn-primary btn-lg" disabled={saving} aria-busy={saving}>{saving ? <span className="spinner" /> : staff ? (form.repeat ? `Post ${form.count} dates` : 'Post event') : 'Send for approval'}</button>
         {error && <p className="form-error" role="alert" style={{ marginTop: 10 }}>{error}</p>}
