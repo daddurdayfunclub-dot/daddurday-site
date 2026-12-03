@@ -52,6 +52,7 @@ export function CodeOfConduct() {
       <h2>Photos and privacy</h2>
       <ul>
         <li><p>Ask before photographing other people's kids, and never post another family's kids online without their parent's OK.</p></li>
+        <li><p>Event albums show which families asked to keep their kids out of photos. Respect that: leave their kids out, or ask first. Any parent can take down a photo of their kid with one tap.</p></li>
         <li><p>Don't share other members' contact details or kids' information outside the club.</p></li>
       </ul>
       <h2>Show up, or say you can't</h2>
@@ -71,7 +72,7 @@ export function Privacy() {
       <ul>
         <li><p><strong>About you:</strong> first name, email, city or neighborhood, and optional answers like your favorite activity and how you heard about us.</p></li>
         <li><p><strong>About your kids:</strong> optional first name, and birth month and year so we can show ages. We collect this from you, the parent, not from children.</p></li>
-        <li><p><strong>Your activity:</strong> events you RSVP to or host, who's coming with you, check-ins at events, waiver acceptance and photo preference, activities you save, and messages you send to other members.</p></li>
+        <li><p><strong>Your activity:</strong> events you RSVP to or host, who's coming with you, check-ins at events, waiver acceptance and photo preference, activities you save, messages you send to other members, and photos you add to event albums.</p></li>
         <li><p><strong>Site usage:</strong> pages viewed, the site that sent you here, and basic actions like opening the signup form. We use our own simple analytics, with no advertising trackers and no third-party cookies.</p></li>
       </ul>
       <h2>Who can see what</h2>
@@ -80,6 +81,7 @@ export function Privacy() {
         <li><p>Whoever hosts an event you RSVP to, plus the club's organizers, can see your name, email and the kids you're bringing, so they can run the event safely.</p></li>
         <li><p><strong>Messages are private</strong> between you and the other member. Organizers only read a conversation if one of you reports it, to keep the club safe. Reports are private too: the member reported never sees who sent it.</p></li>
         <li><p>You can block any member. You then won't see each other on profiles or who's-going lists, and they can't message you.</p></li>
+        <li><p><strong>Event photo albums are private</strong> to the families who went, members of that event's tribe, and organizers. Photos are never posted publicly from an album. Location data is removed from photos before upload. You can delete your own photos any time, and any parent can take down a photo of their kid right away.</p></li>
         <li><p>Club admins can see member details to run the club.</p></li>
       </ul>
       <h2>How we use it</h2>

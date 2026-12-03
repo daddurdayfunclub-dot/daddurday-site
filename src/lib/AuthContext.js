@@ -121,6 +121,12 @@ export function AuthProvider({ children }) {
   }
 
   async function deleteAccount() {
+    // Remove the photo files you added to event albums first (the rows go with the account)
+    try {
+      const { data: mine } = await supabase.from('event_photos').select('path, thumb_path').eq('uploader_id', user.id)
+      const files = (mine || []).flatMap(p => [p.path, p.thumb_path])
+      for (let i = 0; i < files.length; i += 100) await supabase.storage.from('event-photos').remove(files.slice(i, i + 100))
+    } catch { /* never block deleting an account */ }
     const { error } = await supabase.rpc('delete_my_account')
     if (error) throw error
     await supabase.auth.signOut()

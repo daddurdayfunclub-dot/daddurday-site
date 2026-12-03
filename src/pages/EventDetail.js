@@ -9,6 +9,7 @@ import CategoryIcon from '../components/CategoryIcon'
 import RSVPModal from '../components/RSVPModal'
 import MessageAttendees from '../components/MessageAttendees'
 import ReportModal from '../components/ReportModal'
+import EventAlbum from '../components/EventAlbum'
 import { isAdminLevel, isChief } from '../lib/roles'
 import { ageOf } from '../lib/kids'
 
@@ -204,6 +205,8 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
             <Fact icon={Users} title={ageRange(ev)} sub="Kids with their dads" />
             <Fact icon={Clock} title={duration(ev) || (ev.price || 'Free')} sub={duration(ev) ? (ev.price || 'Free') : null} />
           </div>
+
+          {user && ev.approval_status === 'approved' && Date.now() >= startMs - 30 * 60e3 && <EventAlbum ev={ev} />}
 
           {series.length > 1 && (
             <section className="event-section">

@@ -23,6 +23,7 @@ function RsvpItem({ rsvp, past, onCancel }) {
       <div className="no-row-border"><EventRow ev={rsvp.events} going={!past} /></div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '0 0 16px', fontSize: 14, color: 'var(--brand-slate)' }}>
         <span>{past ? (rsvp.checked_in_at ? 'Checked in' : 'You RSVP’d') : 'You’re going'} with {rsvp.kid_count} kid{rsvp.kid_count === 1 ? '' : 's'}</span>
+        {past && rsvp.events?.id && <Link to={`/events/${rsvp.events.id}#photos`} className="link-btn" style={{ minHeight: 44, display: 'inline-flex', alignItems: 'center' }}>Photos</Link>}
         {!past && (confirm
           ? <><button className="btn btn-sm" style={{ background: 'var(--error)', color: '#fff' }} onClick={onCancel}>Yes, cancel my RSVP</button>
               <button className="link-btn" style={{ minHeight: 44 }} onClick={() => setConfirm(false)}>Keep it</button></>

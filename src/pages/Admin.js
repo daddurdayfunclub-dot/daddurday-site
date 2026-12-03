@@ -884,7 +884,7 @@ const EMAIL_LABEL = {
   welcome: 'Welcome', new_member: 'New member alert', tribe_changed: 'Tribe changed', move_request: 'Move request', move_declined: 'Move declined', contact: 'Contact form'
 }
 
-const REPORT_LABEL = { safety: 'Safety concern', harassment: 'Harassment', inappropriate: 'Inappropriate', spam: 'Spam or fake', other: 'Other' }
+const REPORT_LABEL = { safety: 'Safety concern', harassment: 'Harassment', inappropriate: 'Inappropriate', spam: 'Spam or fake', photo: 'Photo takedown', other: 'Other' }
 
 function ReportsAdmin({ toast }) {
   const { member: me } = useAuth()
@@ -961,6 +961,7 @@ function ReportsAdmin({ toast }) {
               <div style={{ fontSize: 13, color: 'var(--muted)' }}>From {r.reporter?.first_name || 'a member'} · {fmtDate(r.created_at)}</div>
             </div>
             {r.details && <p style={{ fontSize: 15, marginTop: 8, whiteSpace: 'pre-line' }}>{r.details}</p>}
+            {r.photo_id && r.event && <p style={{ fontSize: 14, marginTop: 4 }}>The photo was hidden automatically. <Link to={`/events/${r.event.id}#photos`} style={{ color: 'var(--accent-text)', fontWeight: 600 }}>Review it in the album</Link> (hidden photos are marked), then delete it or put it back.</p>}
             {r.status === 'open' ? (
               <div style={{ marginTop: 12 }}>
                 <input className="form-input" placeholder="What you did (optional, only organizers see this)" maxLength={1000} value={notes[r.id] || ''} onChange={e => setNotes(n => ({ ...n, [r.id]: e.target.value }))} style={{ marginBottom: 8 }} />
