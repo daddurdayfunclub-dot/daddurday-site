@@ -1,7 +1,7 @@
 // src/components/ProfileEditor.js
 // Dashboard "Profile" tab: edit your details, manage kids, delete your account.
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
@@ -103,6 +103,15 @@ export default function ProfileEditor() {
   const [deleteStep, setDeleteStep] = useState(0)
   const [deleteText, setDeleteText] = useState('')
   const [deleteError, setDeleteError] = useState('')
+  const [blocks, setBlocks] = useState([])
+  useEffect(() => {
+    if (!user) return
+    supabase.rpc('my_blocks').then(({ data }) => setBlocks(data || []))
+  }, [user])
+  async function unblock(b) {
+    const { error } = await supabase.from('member_blocks').delete().eq('blocker_id', user.id).eq('blocked_id', b.blocked_id)
+    if (!error) setBlocks(list => list.filter(x => x.blocked_id !== b.blocked_id))
+  }
 
   async function saveProfile() {
     if (!form.first_name.trim() || !form.city.trim()) { setMsg('Name and city are required.'); return }
@@ -179,6 +188,19 @@ export default function ProfileEditor() {
           ? <KidRow kid={{}} onSaved={() => { setAdding(false); refreshMemberData() }} onDeleted={() => setAdding(false)} />
           : <button className="btn btn-secondary btn-sm" style={{ marginTop: 12 }} onClick={() => setAdding(true)}>Add a kid</button>}
       </div>
+
+      {blocks.length > 0 && (
+        <div className="panel">
+          <div className="panel-title">Blocked members</div>
+          <div className="panel-sub">You and these members don't see each other on profiles or who's-going lists.</div>
+          {blocks.map(b => (
+            <div key={b.blocked_id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid var(--border-subtle)' }}>
+              <span style={{ fontWeight: 600 }}>{b.display_name}</span>
+              <button className="btn btn-secondary btn-sm" onClick={() => unblock(b)}>Unblock</button>
+            </div>
+          ))}
+        </div>
+      )}
 
       <div className="panel">
         <div className="panel-title">Delete account</div>

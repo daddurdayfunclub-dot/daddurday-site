@@ -8,6 +8,7 @@ import { decorate, fmt, timeRange, ageRange, duration, downloadIcs, shareEvent, 
 import CategoryIcon from '../components/CategoryIcon'
 import RSVPModal from '../components/RSVPModal'
 import MessageAttendees from '../components/MessageAttendees'
+import ReportModal from '../components/ReportModal'
 import { isAdminLevel, isChief } from '../lib/roles'
 import { ageOf } from '../lib/kids'
 
@@ -38,6 +39,7 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
   const [showWait, setShowWait] = useState(false)
   const [going, setGoing] = useState([])          // signed-in members see who's going
   const [sheet, setSheet] = useState(null)        // check-in counts for host / admins / chief
+  const [reporting, setReporting] = useState(false)
   const [showRsvp, setShowRsvp] = useState(false)
   const [showMap, setShowMap] = useState(false)
   const [confirmCancel, setConfirmCancel] = useState(false)
@@ -315,10 +317,9 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
               {attendees.length > 0 && <button className="link-btn" style={{ minHeight: 44 }} onClick={async () => { try { await navigator.clipboard.writeText(attendees.map(a => a.members?.email).filter(Boolean).join(', ')); flash('Emails copied') } catch {} }}>Copy attendee emails</button>}
             </div>
           )}
-          <a href={`mailto:daddurdayfunclub@gmail.com?subject=${encodeURIComponent(`Report event: ${ev.title}`)}&body=${encodeURIComponent(`Event: ${window.location.href}\n\nWhat happened:`)}`}
-            className="link-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44, marginTop: 16 }}>
-            <Flag size={18} strokeWidth={1.75} /> Report event
-          </a>
+          {user
+            ? <button className="link-btn" onClick={() => setReporting(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44, marginTop: 16 }}><Flag size={18} strokeWidth={1.75} /> Report event</button>
+            : <a href={`mailto:daddurdayfunclub@gmail.com?subject=${encodeURIComponent(`Report event: ${ev.title}`)}&body=${encodeURIComponent(`Event: ${window.location.href}\n\nWhat happened:`)}`} className="link-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44, marginTop: 16 }}><Flag size={18} strokeWidth={1.75} /> Report event</a>}
         </aside>
       </div>
 
@@ -341,6 +342,7 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
       )}
 
       {showRsvp && <RSVPModal event={ev} onClose={() => setShowRsvp(false)} onSuccess={() => { setShowRsvp(false); flash("You're in. See you there."); loadMine(); load() }} />}
+      {reporting && <ReportModal eventId={ev.id} name={ev.title} onClose={() => setReporting(false)} />}
       {showWait && <RSVPModal event={ev} waitlist onClose={() => setShowWait(false)} onSuccess={() => { setShowWait(false); flash("You're on the waitlist."); loadMine(); load() }} />}
       {toast && <div className="toast success" role="status">{toast}</div>}
     </div>

@@ -108,6 +108,11 @@ export default function Dashboard() {
               <Link to="/events" className="btn btn-primary btn-sm">Find an event <ArrowRight size={18} strokeWidth={2} /></Link>
             </div>
           </div>
+          {member?.suspended_at && (
+            <div role="alert" style={{ marginTop: 24, padding: '16px 20px', borderLeft: '4px solid var(--error)', background: 'var(--surface-white)' }}>
+              <strong>Your account is paused.</strong> You can't RSVP or host right now. Questions? <Link to="/contact" style={{ color: 'var(--accent-text)' }}>Contact us</Link>.
+            </div>
+          )}
           {checkins.length > 0 && (
             <div style={{ marginTop: 24 }}>
               {checkins.map(c => (

@@ -5,7 +5,7 @@
 // database enforces the same rule, so hiding the page is not the only lock.
 
 import { useState, useEffect, useCallback } from 'react'
-import { Link, Navigate } from 'react-router-dom'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
 import { ageOf } from '../lib/kids'
@@ -26,6 +26,7 @@ const TABS = [
   { id: 'tribes', label: 'Tribes', staff: true },
   { id: 'members', label: 'Members', staff: false },
   { id: 'stats', label: 'Stats', staff: false },
+  { id: 'reports', label: 'Reports', staff: true },
   { id: 'emails', label: 'Inbox & emails', staff: false },
   { id: 'settings', label: 'Settings', staff: false },
 ]
@@ -763,7 +764,7 @@ function MemberHistory({ person, onClose }) {
     supabase.from('member_audit').select('*').eq('member_id', person.id).order('created_at', { ascending: false }).limit(500).then(({ data }) => setRows(data || []))
   }, [person.id])
   const LABEL = { joined: 'Joined', tribe_changed: 'Tribe changed', role_changed: 'Role changed', rsvp: 'RSVP', rsvp_cancelled: 'Cancelled RSVP', rsvp_removed_by_host: 'RSVP removed by host',
-    hosted_event: 'Hosted an event', waitlist_joined: 'Joined a waitlist', messaged_attendees: 'Messaged attendees', attended: 'Checked in at event', attendance_cleared: 'Check-in removed', event_approved: 'Event approved', event_declined: 'Event declined', event_pending: 'Event pending',
+    hosted_event: 'Hosted an event', waitlist_joined: 'Joined a waitlist', reported: 'Was reported', suspended: 'Suspended', unsuspended: 'Unsuspended', blocked_member: 'Blocked a member', messaged_attendees: 'Messaged attendees', attended: 'Checked in at event', attendance_cleared: 'Check-in removed', event_approved: 'Event approved', event_declined: 'Event declined', event_pending: 'Event pending',
     move_requested: 'Asked to move', move_recommended: 'Move recommended', move_approved: 'Move approved', move_declined: 'Move declined' }
   const describe = r => {
     const d = r.detail || {}
@@ -799,7 +800,7 @@ function MembersAdmin({ toast }) {
   const [att, setAtt] = useState({})
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from('members').select('id, first_name, email, city, role, created_at, kids(id), tribe:tribes(name)').order('created_at', { ascending: false })
+    const { data } = await supabase.from('members').select('id, first_name, email, city, role, created_at, suspended_at, suspended_reason, kids(id), tribe:tribes(name)').order('created_at', { ascending: false })
     setRows(data || [])
     const { data: a } = await supabase.rpc('member_attendance')
     setAtt(Object.fromEntries((a || []).map(x => [x.member_id, x])))
@@ -814,6 +815,15 @@ function MembersAdmin({ toast }) {
 
   if (!rows) return <div className="loading-center"><div className="spinner"  /></div>
   const q = query.trim().toLowerCase()
+  async function suspend(r, on) {
+    let reason = null
+    if (on) {
+      reason = window.prompt(`Suspend ${r.first_name}? They won't be able to RSVP, host or message, and their upcoming RSVPs are removed.\n\nReason (only organizers see this):`)
+      if (reason === null) return
+    }
+    const { error } = await supabase.rpc('set_suspension', { target: r.id, p_suspend: on, p_reason: reason })
+    if (error) toast(error.message, 'error'); else { toast(on ? `${r.first_name} is suspended` : `${r.first_name} is active again`); load() }
+  }
   const list = q ? rows.filter(r => [r.first_name, r.email, r.city, r.role].some(v => (v || '').toLowerCase().includes(q))) : rows
   const counts = rows.reduce((m, r) => ({ ...m, [r.role]: (m[r.role] || 0) + 1 }), {})
 
@@ -827,7 +837,7 @@ function MembersAdmin({ toast }) {
       {list.map(r => (
         <div key={r.id} style={{ ...card, display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
           <div style={{ flex: 1, minWidth: 220 }}>
-            <div style={{ fontWeight: 600, color: 'var(--navy)' }}><Link to={`/members/${r.id}`} style={{ color: 'inherit' }}>{r.first_name}</Link>{r.id === me.id ? ' (you)' : ''}</div>
+            <div style={{ fontWeight: 600, color: 'var(--navy)' }}><Link to={`/members/${r.id}`} style={{ color: 'inherit' }}>{r.first_name}</Link>{r.id === me.id ? ' (you)' : ''}{r.suspended_at && <span className="badge badge-red" style={{ marginLeft: 8 }} title={r.suspended_reason || ''}>Suspended</span>}</div>
             <div style={{ fontSize: 12, color: 'var(--muted)' }}>{r.tribe?.name || 'No tribe'} · {r.email} · {r.city} · {r.kids?.length || 0} kid{(r.kids?.length || 0) === 1 ? '' : 's'} · joined {fmtDate(r.created_at, false)}</div>
             {att[r.id] && (Number(att[r.id].attended) > 0 || Number(att[r.id].no_shows) > 0) && (
               <div style={{ fontSize: 12, marginTop: 4, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -837,6 +847,9 @@ function MembersAdmin({ toast }) {
             )}
           </div>
           <button className="btn btn-secondary btn-sm" onClick={() => setHistory(r)}>History</button>
+          {isAdminLevel(me) && r.role !== 'owner' && r.id !== me.id && (r.suspended_at
+            ? <button className="btn btn-secondary btn-sm" onClick={() => suspend(r, false)}>Unsuspend</button>
+            : <button className="btn btn-sm" style={{ border: '1px solid var(--error)', color: 'var(--error)', background: 'transparent' }} onClick={() => suspend(r, true)}>Suspend</button>)}
           {isOwner(me) ? (
             <select className="form-select" style={{ width: 150 }} value={r.role} aria-label={`Role for ${r.first_name}`}
               onChange={e => setPending({ id: r.id, name: r.first_name, role: e.target.value, from: r.role })}>
@@ -865,10 +878,86 @@ function MembersAdmin({ toast }) {
 // ---------- Stats ----------
 
 const EMAIL_LABEL = {
-  rsvp_confirmed: 'RSVP confirmation', noshow_member: 'We missed you', noshow_alert: 'No-show alert', waitlist_promoted: 'Moved up from waitlist', weekly_digest: 'Weekly digest', event_reminder: 'Day-before reminder', rsvp_cancelled: 'RSVP cancelled', rsvp_removed: 'RSVP removed by host',
+  rsvp_confirmed: 'RSVP confirmation', report_new: 'Report alert', noshow_member: 'We missed you', noshow_alert: 'No-show alert', waitlist_promoted: 'Moved up from waitlist', weekly_digest: 'Weekly digest', event_reminder: 'Day-before reminder', rsvp_cancelled: 'RSVP cancelled', rsvp_removed: 'RSVP removed by host',
   host_rsvp: 'New RSVP (to host)', host_cancel: 'Cancellation (to host)', host_message: 'Host message', event_changed: 'Event changed',
   event_cancelled: 'Event cancelled', event_pending: 'Event to review', event_approved: 'Event approved', event_declined: 'Event declined',
   welcome: 'Welcome', new_member: 'New member alert', tribe_changed: 'Tribe changed', move_request: 'Move request', move_declined: 'Move declined', contact: 'Contact form'
+}
+
+const REPORT_LABEL = { safety: 'Safety concern', harassment: 'Harassment', inappropriate: 'Inappropriate', spam: 'Spam or fake', other: 'Other' }
+
+function ReportsAdmin({ toast }) {
+  const { member: me } = useAuth()
+  const [rows, setRows] = useState(null)
+  const [show, setShow] = useState('open')
+  const [notes, setNotes] = useState({})
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.from('reports')
+      .select('*, member:members!reports_member_id_fkey(id, first_name, suspended_at), event:events(id, title, is_active), reporter:members!reports_reporter_id_fkey(id, first_name)')
+      .order('created_at', { ascending: false }).limit(200)
+    if (error) toast(error.message, 'error')
+    setRows(data || [])
+  }, [toast])
+  useEffect(() => { load() }, [load])
+
+  async function close(r, status) {
+    const { error } = await supabase.from('reports').update({ status, resolution: (notes[r.id] || '').trim().slice(0, 1000) || null, resolved_by: me.id, resolved_at: new Date().toISOString() }).eq('id', r.id)
+    if (error) toast(error.message, 'error'); else { toast(status === 'resolved' ? 'Marked resolved' : 'Dismissed'); load() }
+  }
+  async function suspend(r) {
+    const reason = window.prompt(`Suspend ${r.member.first_name}? They won't be able to RSVP, host or message, and their upcoming RSVPs are removed.\n\nReason (only organizers see this):`, REPORT_LABEL[r.category])
+    if (reason === null) return
+    const { error } = await supabase.rpc('set_suspension', { target: r.member.id, p_suspend: true, p_reason: reason })
+    if (error) toast(error.message, 'error'); else { toast(`${r.member.first_name} is suspended`); load() }
+  }
+  async function hideEvent(r) {
+    const { error } = await supabase.from('events').update({ is_active: false }).eq('id', r.event.id)
+    if (error) toast(error.message, 'error'); else { toast('Event hidden'); load() }
+  }
+
+  if (rows === null) return <div className="loading-center"><div className="spinner" /></div>
+  const open = rows.filter(r => r.status === 'open')
+  const list = show === 'open' ? open : rows.filter(r => r.status !== 'open')
+  return (
+    <div>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
+        <button className="btn btn-sm" style={pill(show === 'open')} onClick={() => setShow('open')}>Open ({open.length})</button>
+        <button className="btn btn-sm" style={pill(show === 'closed')} onClick={() => setShow('closed')}>Closed</button>
+      </div>
+      {list.length === 0 ? <div style={{ ...card, color: 'var(--muted)' }}>{show === 'open' ? 'No open reports. Good.' : 'Nothing closed yet.'}</div>
+        : list.map(r => (
+          <div key={r.id} style={{ ...card, borderLeft: `4px solid ${r.category === 'safety' ? 'var(--error)' : 'var(--brand-orange)'}` }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+              <div>
+                <span className={`badge ${r.category === 'safety' ? 'badge-red' : 'badge-amber'}`}>{REPORT_LABEL[r.category]}</span>
+                <span style={{ marginLeft: 8, fontWeight: 700 }}>
+                  {r.member ? <Link to={`/members/${r.member.id}`} style={{ color: 'inherit' }}>{r.member.first_name}</Link> : null}
+                  {r.member && r.event ? ' at ' : ''}
+                  {r.event ? <Link to={`/events/${r.event.id}`} style={{ color: 'inherit' }}>{r.event.title}</Link> : null}
+                </span>
+                {r.member?.suspended_at && <span className="badge badge-red" style={{ marginLeft: 8 }}>Suspended</span>}
+                {r.event && !r.event.is_active && <span className="badge" style={{ marginLeft: 8 }}>Event hidden</span>}
+              </div>
+              <div style={{ fontSize: 13, color: 'var(--muted)' }}>From {r.reporter?.first_name || 'a member'} · {fmtDate(r.created_at)}</div>
+            </div>
+            {r.details && <p style={{ fontSize: 15, marginTop: 8, whiteSpace: 'pre-line' }}>{r.details}</p>}
+            {r.status === 'open' ? (
+              <div style={{ marginTop: 12 }}>
+                <input className="form-input" placeholder="What you did (optional, only organizers see this)" maxLength={1000} value={notes[r.id] || ''} onChange={e => setNotes(n => ({ ...n, [r.id]: e.target.value }))} style={{ marginBottom: 8 }} />
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button className="btn btn-primary btn-sm" onClick={() => close(r, 'resolved')}>Mark resolved</button>
+                  <button className="btn btn-secondary btn-sm" onClick={() => close(r, 'dismissed')}>Dismiss</button>
+                  {isAdminLevel(me) && r.member && !r.member.suspended_at && <button className="btn btn-sm" style={{ border: '1px solid var(--error)', color: 'var(--error)', background: 'transparent' }} onClick={() => suspend(r)}>Suspend {r.member.first_name}</button>}
+                  {isAdminLevel(me) && r.event?.is_active && <button className="btn btn-sm" style={{ border: '1px solid var(--error)', color: 'var(--error)', background: 'transparent' }} onClick={() => hideEvent(r)}>Hide event</button>}
+                </div>
+              </div>
+            ) : (
+              <p style={{ fontSize: 14, color: 'var(--muted)', marginTop: 8 }}>{r.status === 'resolved' ? 'Resolved' : 'Dismissed'} {fmtDate(r.resolved_at)}{r.resolution ? `: ${r.resolution}` : ''}</p>
+            )}
+          </div>
+        ))}
+    </div>
+  )
 }
 
 const SETTINGS = [
@@ -1159,7 +1248,8 @@ function StatsAdmin() {
 
 export default function Admin() {
   const { user, member, loading } = useAuth()
-  const [tab, setTab] = useState('events')
+  const [params] = useSearchParams()
+  const [tab, setTab] = useState(params.get('tab') || 'events')
   const [toastMsg, setToastMsg] = useState(null)
   const toast = (msg, kind = 'success') => { setToastMsg({ msg, kind }); setTimeout(() => setToastMsg(null), 3000) }
 
@@ -1196,6 +1286,7 @@ export default function Admin() {
         {tab === 'stats' && isAdminLevel(member) && <StatsAdmin />}
         {tab === 'emails' && isAdminLevel(member) && <EmailsAdmin />}
         {tab === 'settings' && isAdminLevel(member) && <SettingsAdmin toast={toast} />}
+        {tab === 'reports' && <ReportsAdmin toast={toast} />}
       </div></div>
       {toastMsg && <div className={`toast ${toastMsg.kind}`}>{toastMsg.msg}</div>}
     </div>

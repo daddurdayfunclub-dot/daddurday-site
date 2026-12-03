@@ -92,6 +92,16 @@ function render(r: Row): { subject: string; html: string } | null {
         p(`<strong>${esc(d.member)}</strong> RSVP'd but wasn't checked in at <strong>${esc(d.title)}</strong>. That's ${esc(d.count)} missed events in the last 90 days.`) +
         p("Hosts sometimes forget to check people in, so a friendly check-in conversation is the right first step.") +
         button(`${SITE}/admin`, "See their history"), "You're getting this because you're an organizer and no-show alerts are on.") };
+    case "report_new": {
+      const label = ({ safety: "Safety concern", inappropriate: "Inappropriate behavior", harassment: "Harassment", spam: "Spam", other: "Other" } as Record<string, string>)[d.category] || "Report";
+      const about = d.member ? `<strong>${esc(d.member)}</strong>` : `the event <strong>${esc(d.event)}</strong>`;
+      return { subject: `${d.category === "safety" ? "URGENT: " : ""}New report: ${label}${d.member ? ` about ${d.member}` : d.event ? ` on ${d.event}` : ""}`,
+        html: layout(d.category === "safety" ? "Safety report." : "New report.", hi +
+          p(`${esc(d.reporter || "A member")} reported ${about}${d.member && d.event ? ` at <strong>${esc(d.event)}</strong>` : ""}. Category: <strong>${esc(label)}</strong>.`) +
+          (d.details ? `<div style="background:${SAND};padding:16px 18px;margin:0 0 16px;font-size:16px;line-height:1.6">${para(d.details)}</div>` : "") +
+          (d.category === "safety" ? p("<strong>If a child may be in danger, call 911 first.</strong> Then review this report and consider suspending the account.") : "") +
+          button(`${SITE}/admin?tab=reports`, "Review the report"), "You're getting this because you're an organizer.") };
+    }
     case "event_reminder":
       return { subject: `Tomorrow: ${d.title}`, html: layout("See you tomorrow.", hi + p(`A quick reminder that you're going with ${kidsLine(d.kids || 0)}.`) + eventBlock(d) +
         button(eventUrl(d), "Directions and details") + p(`<span style="font-size:14px;color:${SLATE}">Can't make it? Cancel from the event page so the host knows.</span>`)) };
