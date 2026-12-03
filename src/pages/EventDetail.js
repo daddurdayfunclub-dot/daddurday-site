@@ -7,6 +7,7 @@ import { track } from '../lib/track'
 import { decorate, fmt, timeRange, ageRange, duration, downloadIcs, shareEvent, LIVE_TRIBE } from '../lib/events'
 import CategoryIcon from '../components/CategoryIcon'
 import RSVPModal from '../components/RSVPModal'
+import MessageAttendees from '../components/MessageAttendees'
 import { isAdminLevel, isChief } from '../lib/roles'
 import { ageOf } from '../lib/kids'
 
@@ -217,7 +218,7 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
           </div>
           {attendees && (
             <div style={{ borderTop: '1px solid var(--border-subtle)', marginTop: 20, paddingTop: 20 }}>
-              <div className="eyebrow" style={{ marginBottom: 8 }}>Host view · only you see this</div>
+              <div className="eyebrow" style={{ marginBottom: 8 }}>Host view · only hosts and organizers see this</div>
               {attendees.length === 0 ? <div style={{ fontSize: 14, color: 'var(--brand-slate)' }}>No RSVPs yet. Share the link to get families in.</div>
                 : attendees.map(a => (
                   <div key={a.id} style={{ padding: '10px 0', borderBottom: '1px solid var(--border-subtle)', fontSize: 14 }}>
@@ -225,6 +226,7 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
                     <div style={{ color: 'var(--brand-slate)' }}>{a.adult_count || 1} adult{(a.adult_count || 1) > 1 ? 's' : ''}{a.kids.length ? ` · ${a.kids.map(k => `${k.name || 'Kid'} (${ageOf(k) ?? '?'})`).join(', ')}` : a.kid_count ? ` · ${a.kid_count} kid${a.kid_count > 1 ? 's' : ''}` : ''}</div>
                   </div>
                 ))}
+              {!ev.isPast && <MessageAttendees eventId={ev.id} count={attendees.length} />}
               {attendees.length > 0 && <button className="link-btn" style={{ minHeight: 44 }} onClick={async () => { try { await navigator.clipboard.writeText(attendees.map(a => a.members?.email).filter(Boolean).join(', ')); flash('Emails copied') } catch {} }}>Copy attendee emails</button>}
             </div>
           )}

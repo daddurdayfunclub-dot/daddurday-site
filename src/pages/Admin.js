@@ -26,6 +26,7 @@ const TABS = [
   { id: 'tribes', label: 'Tribes', staff: true },
   { id: 'members', label: 'Members', staff: false },
   { id: 'stats', label: 'Stats', staff: false },
+  { id: 'emails', label: 'Inbox & emails', staff: false },
 ]
 
 // ---------- small helpers ----------
@@ -836,6 +837,63 @@ function MembersAdmin({ toast }) {
 
 // ---------- Stats ----------
 
+const EMAIL_LABEL = {
+  rsvp_confirmed: 'RSVP confirmation', event_reminder: 'Day-before reminder', rsvp_cancelled: 'RSVP cancelled', rsvp_removed: 'RSVP removed by host',
+  host_rsvp: 'New RSVP (to host)', host_cancel: 'Cancellation (to host)', host_message: 'Host message', event_changed: 'Event changed',
+  event_cancelled: 'Event cancelled', event_pending: 'Event to review', event_approved: 'Event approved', event_declined: 'Event declined',
+  welcome: 'Welcome', new_member: 'New member alert', tribe_changed: 'Tribe changed', move_request: 'Move request', move_declined: 'Move declined', contact: 'Contact form'
+}
+
+function EmailsAdmin() {
+  const [emails, setEmails] = useState(null)
+  const [messages, setMessages] = useState(null)
+  useEffect(() => {
+    supabase.from('email_outbox').select('id, to_email, kind, created_at, sent_at, attempts, last_error, data').order('id', { ascending: false }).limit(100)
+      .then(({ data }) => setEmails(data || []))
+    supabase.from('contact_messages').select('*').order('id', { ascending: false }).limit(50).then(({ data }) => setMessages(data || []))
+  }, [])
+  const status = e => e.sent_at ? ['Sent', 'badge-green'] : e.attempts >= 5 || e.attempts === 99 ? ['Failed', 'badge-red'] : e.last_error ? ['Retrying', 'badge-amber'] : ['Queued', 'badge-amber']
+  const queued = (emails || []).filter(e => !e.sent_at).length
+  return (
+    <div>
+      <div style={{ fontWeight: 700, fontSize: 18, marginBottom: 4 }}>Contact form messages</div>
+      <p style={{ fontSize: 14, color: 'var(--muted)', marginBottom: 12 }}>These also land in daddurdayfunclub@gmail.com. Reply from there.</p>
+      {messages === null ? <div className="spinner" /> : messages.length === 0 ? <div style={{ ...card, color: 'var(--muted)' }}>No messages yet.</div>
+        : messages.map(m => (
+          <div key={m.id} style={card}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+              <div style={{ fontWeight: 600 }}>{m.name} <span style={{ fontWeight: 400, color: 'var(--muted)' }}>&lt;{m.email}&gt;</span></div>
+              <div style={{ fontSize: 13, color: 'var(--muted)' }}>{m.topic} · {fmtDate(m.created_at)}</div>
+            </div>
+            <p style={{ fontSize: 15, marginTop: 6, whiteSpace: 'pre-line' }}>{m.message}</p>
+          </div>
+        ))}
+
+      <div style={{ fontWeight: 700, fontSize: 18, margin: '32px 0 4px' }}>Emails the site sent</div>
+      <p style={{ fontSize: 14, color: 'var(--muted)', marginBottom: 12 }}>Last 100. {queued > 0 ? `${queued} waiting to send. If this number keeps growing, the Resend key may be missing or expired.` : 'Nothing waiting.'}</p>
+      {emails === null ? <div className="spinner" /> : emails.length === 0 ? <div style={{ ...card, color: 'var(--muted)' }}>No emails yet.</div> : (
+        <div style={{ ...card, padding: 0, overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
+            <thead><tr style={{ textAlign: 'left', borderBottom: '1px solid var(--border)' }}>{['When', 'Type', 'To', 'About', 'Status'].map(h => <th key={h} style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>{h}</th>)}</tr></thead>
+            <tbody>{emails.map(e => {
+              const [label, cls] = status(e)
+              return (
+                <tr key={e.id} style={{ borderBottom: '1px solid var(--border)' }}>
+                  <td style={{ padding: '8px 12px', whiteSpace: 'nowrap', color: 'var(--muted)' }}>{fmtDate(e.created_at)}</td>
+                  <td style={{ padding: '8px 12px', whiteSpace: 'nowrap' }}>{EMAIL_LABEL[e.kind] || e.kind}</td>
+                  <td style={{ padding: '8px 12px' }}>{e.to_email}</td>
+                  <td style={{ padding: '8px 12px', color: 'var(--muted)' }}>{e.data?.title || e.data?.tribe || e.data?.name || ''}</td>
+                  <td style={{ padding: '8px 12px' }}><span className={`badge ${cls}`} title={e.last_error || ''}>{label}</span></td>
+                </tr>
+              )
+            })}</tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function StatsAdmin() {
   const [days, setDays] = useState(7)
   const [data, setData] = useState(null)
@@ -1068,6 +1126,7 @@ export default function Admin() {
         {tab === 'tribes' && <TribesAdmin toast={toast} />}
         {tab === 'members' && isAdminLevel(member) && <MembersAdmin toast={toast} />}
         {tab === 'stats' && isAdminLevel(member) && <StatsAdmin />}
+        {tab === 'emails' && isAdminLevel(member) && <EmailsAdmin />}
       </div></div>
       {toastMsg && <div className={`toast ${toastMsg.kind}`}>{toastMsg.msg}</div>}
     </div>

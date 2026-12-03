@@ -17,7 +17,7 @@ export default function Footer() {
           <Link to="/code-of-conduct">Code of conduct</Link>
           <Link to="/privacy">Privacy</Link>
           <Link to="/terms">Terms and waiver</Link>
-          <a href="mailto:daddurdayfunclub@gmail.com">Contact</a>
+          <Link to="/contact">Contact</Link>
         </nav>
       </div>
       <div style={{ maxWidth: 'var(--content-max)', margin: '40px auto 0', fontSize: 13, color: 'rgba(246,241,232,0.6)' }}>
