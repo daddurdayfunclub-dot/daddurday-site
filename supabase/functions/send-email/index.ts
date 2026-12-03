@@ -62,6 +62,25 @@ function render(r: Row): { subject: string; html: string } | null {
     case "waitlist_promoted":
       return { subject: `A spot opened up: you're going to ${d.title}`, html: layout("A spot opened up.", hi + p(`You were next on the waitlist, so you're now going with ${kidsLine(d.kids || 0)}.`) + eventBlock(d) +
         button(eventUrl(d), "View event") + p(`<span style="font-size:14px;color:${SLATE}">Can't make it anymore? Cancel from the event page so the next family gets the spot.</span>`)) };
+    case "weekly_digest": {
+      const evs = (d.events || []) as Record<string, any>[];
+      const rows = evs.map(e => {
+        const ed = { ...e, tz: d.tz };
+        const tag = e.going ? `<span style="color:#1C694A;font-weight:700">You're going</span>` : e.spots_left === 0 ? "Full, waitlist open" : e.spots_left != null && e.spots_left <= 3 ? `${e.spots_left} spots left` : (e.price || "Free");
+        return `<tr><td style="padding:14px 0;border-bottom:1px solid #D4CDC1">
+          <a href="${SITE}/events/${esc(e.event_id)}" style="color:${NAVY};text-decoration:none">
+            <div style="font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:${ACCENT}">${esc(when(ed))}</div>
+            <div style="font-family:'Roboto Condensed','Arial Narrow',Arial,sans-serif;font-weight:700;font-size:20px;line-height:1.2;margin:2px 0">${esc(e.title)}</div>
+            <div style="font-size:14px;color:${SLATE}">${esc(e.category)} · ${esc(e.location)} · ${tag}</div>
+          </a></td></tr>`;
+      }).join("");
+      return { subject: evs.length ? `This week in ${d.tribe}: ${evs.length} plan${evs.length === 1 ? "" : "s"} for you and the kids` : `This week in ${d.tribe}`,
+        html: layout("This week in your tribe.", hi + (evs.length
+          ? p(`Here's what's coming up in the <strong>${esc(d.tribe)}</strong> tribe. Tap one to RSVP.`) + `<table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="margin:0 0 18px">${rows}</table>` + button(`${SITE}/events`, "See all events")
+          : p(`Nothing's on the calendar in <strong>${esc(d.tribe)}</strong> yet. That's an opening. Post a Saturday and the tribe will see it in next week's email.`) + button(`${SITE}/events/new`, "Host an event"))
+          + p(`<span style="font-size:14px;color:${SLATE}">Got an idea? <a href="${SITE}/events/new" style="color:${ACCENT}">Host your own</a>. Any member can.</span>`),
+          "You're getting this weekly email because you're a member. Turn it off in Email settings.") };
+    }
     case "event_reminder":
       return { subject: `Tomorrow: ${d.title}`, html: layout("See you tomorrow.", hi + p(`A quick reminder that you're going with ${kidsLine(d.kids || 0)}.`) + eventBlock(d) +
         button(eventUrl(d), "Directions and details") + p(`<span style="font-size:14px;color:${SLATE}">Can't make it? Cancel from the event page so the host knows.</span>`)) };
