@@ -15,6 +15,23 @@ export function useUnreadCount(user) {
     window.addEventListener('dd:messages-read', load)
     return () => { alive = false; clearInterval(t); window.removeEventListener('dd:messages-read', load) }
   }, [user, location.pathname])
+  // Show the count on the browser tab and, when installed to the home screen, on the app icon
+  useEffect(() => {
+    const prefix = count > 0 ? `(${count > 9 ? '9+' : count}) ` : ''
+    const apply = () => {
+      const base = document.title.replace(/^\(\d+\+?\) /, '')
+      if (document.title !== prefix + base) document.title = prefix + base
+    }
+    apply()
+    const el = document.querySelector('title')
+    const obs = el && window.MutationObserver ? new MutationObserver(apply) : null
+    if (obs) obs.observe(el, { childList: true, characterData: true, subtree: true })
+    try {
+      if (count > 0 && navigator.setAppBadge) navigator.setAppBadge(count).catch(() => {})
+      else if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {})
+    } catch { /* not supported */ }
+    return () => obs && obs.disconnect()
+  }, [count])
   return count
 }
 

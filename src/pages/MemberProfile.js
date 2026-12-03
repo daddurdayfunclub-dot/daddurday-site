@@ -16,6 +16,7 @@ export default function MemberProfile({ onSignupClick, onLoginClick }) {
   const [reporting, setReporting] = useState(false)
   const [blockStep, setBlockStep] = useState(0)
   const [blocked, setBlocked] = useState(false)
+  const [canMsg, setCanMsg] = useState(false)
 
   async function block() {
     const { error } = await supabase.from('member_blocks').insert({ blocker_id: user.id, blocked_id: id })
@@ -29,6 +30,7 @@ export default function MemberProfile({ onSignupClick, onLoginClick }) {
       setP(row)
       if (row) document.title = `${row.display_name} | Daddurday Fun Club`
     })
+    if (user.id !== id) supabase.rpc('can_message', { p_other: id }).then(({ data }) => setCanMsg(!!data))
   }, [id, user])
 
   if (loading) return <div className="loading-center"><div className="spinner" /></div>
@@ -100,7 +102,7 @@ export default function MemberProfile({ onSignupClick, onLoginClick }) {
           </p>
         )}
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 24 }}>
-          {!mine && !blocked && <Link to={`/messages/${p.id}`} className="btn btn-primary"><MessageCircle size={18} strokeWidth={2} /> Message {p.display_name.split(' ')[0]}</Link>}
+          {!mine && !blocked && canMsg && <Link to={`/messages/${p.id}`} className="btn btn-primary"><MessageCircle size={18} strokeWidth={2} /> Message {p.display_name.split(' ')[0]}</Link>}
           {p.tribe_slug && <Link to={`/tribes/${p.tribe_slug}`} className="btn btn-secondary">See the {p.tribe} tribe</Link>}
         </div>
         {!mine && (
