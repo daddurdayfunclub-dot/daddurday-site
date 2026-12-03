@@ -350,6 +350,8 @@ function EventsAdmin({ toast }) {
               </div>
             </div>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {ev.approval_status === 'approved' && Date.now() >= new Date(ev.event_date).getTime() - 2 * 3600e3 && Date.now() <= new Date(ev.end_date || ev.event_date).getTime() + 3 * 86400e3 &&
+                <Link to={`/events/${ev.id}/checkin`} className="btn btn-primary btn-sm">Check in</Link>}
               <button className="btn btn-dark btn-sm" onClick={() => setViewing(ev)}>Attendees</button>
               <button className="btn btn-secondary btn-sm" onClick={() => setEditing(ev)}>Edit</button>
               <button className="btn btn-secondary btn-sm" onClick={() => toggleActive(ev)}>{ev.is_active ? 'Hide' : 'Show'}</button>

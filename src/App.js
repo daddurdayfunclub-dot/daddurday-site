@@ -12,6 +12,7 @@ import HostEvent from './pages/HostEvent'
 import { BlogIndex, BlogPost, BlogRedirect } from './pages/Blog'
 import Contact from './pages/Contact'
 import MemberProfile from './pages/MemberProfile'
+import CheckIn from './pages/CheckIn'
 import Activities from './pages/Activities'
 import ActivityGuide from './pages/ActivityGuide'
 import About from './pages/About'
@@ -68,6 +69,7 @@ function AppContent() {
         <Route path="/" element={<Home onSignupClick={openSignup} />} />
         <Route path="/events" element={<Events onSignupClick={openSignup} />} />
         <Route path="/events/new" element={<HostEvent onSignupClick={openSignup} onLoginClick={openLogin} />} />
+        <Route path="/events/:id/checkin" element={<CheckIn />} />
         <Route path="/events/:id" element={<EventDetail onSignupClick={openSignup} onLoginClick={openLogin} />} />
         <Route path="/contact" element={<Contact />} />
         <Route path="/members/:id" element={<MemberProfile onSignupClick={() => setShowSignup(true)} onLoginClick={() => setShowLogin(true)} />} />

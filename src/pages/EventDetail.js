@@ -37,6 +37,7 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
   const [series, setSeries] = useState([])       // other dates of a repeating event
   const [showWait, setShowWait] = useState(false)
   const [going, setGoing] = useState([])          // signed-in members see who's going
+  const [sheet, setSheet] = useState(null)        // check-in counts for host / admins / chief
   const [showRsvp, setShowRsvp] = useState(false)
   const [showMap, setShowMap] = useState(false)
   const [confirmCancel, setConfirmCancel] = useState(false)
@@ -81,6 +82,12 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
     if (error) flash(error.message); else { flash(status === 'approved' ? 'Approved. It is live.' : 'Declined.'); load() }
   }
   useEffect(() => { loadMine() }, [loadMine])
+  const canCheckIn = !!(ev && user && ev.approval_status === 'approved' &&
+    (ev.created_by === user.id || isAdminLevel(member) || (isChief(member) && ev.tribe_id === member?.tribe_id)))
+  useEffect(() => {
+    if (!canCheckIn) { setSheet(null); return }
+    supabase.rpc('checkin_list', { p_event: id }).then(({ data }) => setSheet(data ? { total: data.length, here: data.filter(r => r.checked_in_at).length } : null))
+  }, [canCheckIn, id])
   useEffect(() => {
     if (!user) { setGoing([]); return }
     supabase.rpc('event_going', { p_event: id }).then(({ data }) => setGoing(data || []))
@@ -91,11 +98,6 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
   async function cancel() {
     const { error } = await supabase.from('rsvps').delete().eq('id', myRsvp.id).eq('member_id', user.id)
     if (!error) { track('rsvp_cancel', { event_id: id }); setConfirmCancel(false); flash("You're off the list. Thanks for letting us know."); loadMine(); load() }
-  }
-  async function checkIn(a, present) {
-    setAttendees(list => list.map(x => x.id === a.id ? { ...x, checked_in_at: present ? new Date().toISOString() : null } : x))
-    const { error } = await supabase.rpc('set_checkin', { p_rsvp: a.id, p_present: present })
-    if (error) { flash(error.message); setAttendees(list => list.map(x => x.id === a.id ? { ...x, checked_in_at: a.checked_in_at } : x)) }
   }
   async function leaveWaitlist() {
     const { error } = await supabase.from('event_waitlist').delete().eq('event_id', id).eq('member_id', user.id)
@@ -164,12 +166,6 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
               )}
             </div>
           )}
-          {attendees && attendees.length > 0 && checkInOpen && ev.approval_status === 'approved' && (
-            <a href="#checkin" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, background: 'var(--brand-navy)', color: 'var(--brand-sand)', padding: '14px 16px', marginBottom: 20, textDecoration: 'none', borderRadius: 'var(--radius)', minHeight: 44 }}>
-              <span><strong>Check-in is open.</strong> Tap "Here" for each family as they arrive.</span>
-              <span style={{ color: 'var(--brand-orange)', fontWeight: 700, whiteSpace: 'nowrap' }}>{attendees.filter(a => a.checked_in_at).length}/{attendees.length} here</span>
-            </a>
-          )}
           {ev.approval_status === 'declined' && (
             <div role="status" style={{ background: 'var(--red-bg)', color: 'var(--error)', padding: 16, marginBottom: 20, fontWeight: 600 }}>
               This event wasn't approved. Questions? Email daddurdayfunclub@gmail.com.
@@ -190,6 +186,15 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
           <div className="eyebrow" style={{ marginTop: 28 }}>{ev.tribe ? <Link to={`/tribes/${ev.tribe.slug}`} style={{ color: 'inherit', textDecoration: 'none' }}>{ev.tribe.name} tribe</Link> : `${LIVE_TRIBE} tribe`} · {ev.category}</div>
           <h1 className="display" style={{ fontSize: 'clamp(45px, 5vw, 64px)', lineHeight: 1, margin: '8px 0 24px' }}>{ev.title}</h1>
           {!ev.is_active && <p className="badge badge-red" style={{ marginBottom: 16 }}>This event is no longer listed</p>}
+          {canCheckIn && checkInOpen && (
+            <Link to={`/events/${ev.id}/checkin`} className="checkin-cta">
+              <span>Check families in</span>
+              <span>{sheet ? `${sheet.here} of ${sheet.total} here` : ''} <ArrowRight size={20} strokeWidth={2.5} style={{ verticalAlign: 'middle' }} /></span>
+            </Link>
+          )}
+          {canCheckIn && !checkInOpen && !ev.isPast && (
+            <Link to={`/events/${ev.id}/checkin`} className="btn btn-secondary" style={{ marginBottom: 24 }}>Check-in list · opens 2 hours before</Link>
+          )}
 
           <div className="event-facts">
             <Fact icon={CalendarDays} title={fmt.long(ev.event_date)} sub={timeRange(ev)} />
@@ -296,20 +301,13 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
               <div className="eyebrow" style={{ marginBottom: 8 }}>Host view · only hosts and organizers see this</div>
               {attendees.length === 0 ? <div style={{ fontSize: 14, color: 'var(--brand-slate)' }}>No RSVPs yet. Share the link to get families in.</div>
                 : <>
-                  {checkInOpen && <div style={{ fontSize: 14, fontWeight: 700, margin: '4px 0 8px' }}>Check-in · {attendees.filter(a => a.checked_in_at).length} of {attendees.length} here</div>}
                   {attendees.map(a => (
                   <div key={a.id} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '10px 0', borderBottom: '1px solid var(--border-subtle)', fontSize: 14 }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontWeight: 700 }}>{a.members?.first_name || 'Member'}</div>
                       <div style={{ color: 'var(--brand-slate)' }}>{a.adult_count || 1} adult{(a.adult_count || 1) > 1 ? 's' : ''}{a.kids.length ? ` · ${a.kids.map(k => `${k.name || 'Kid'} (${ageOf(k) ?? '?'})`).join(', ')}` : a.kid_count ? ` · ${a.kid_count} kid${a.kid_count > 1 ? 's' : ''}` : ''}</div>
                     </div>
-                    {checkInOpen ? (
-                      <label style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 44, padding: '0 12px', cursor: 'pointer', fontWeight: 700, borderRadius: 'var(--radius)',
-                        border: `1px solid ${a.checked_in_at ? 'var(--success)' : 'var(--border-control)'}`, background: a.checked_in_at ? 'var(--green-bg)' : 'transparent', color: a.checked_in_at ? 'var(--success)' : 'var(--brand-navy)' }}>
-                        <input type="checkbox" checked={!!a.checked_in_at} onChange={e => checkIn(a, e.target.checked)} style={{ width: 18, height: 18, accentColor: 'var(--success)' }} />
-                        Here
-                      </label>
-                    ) : a.checked_in_at ? <span className="badge badge-green">Checked in</span> : null}
+                    {a.checked_in_at ? <span className="badge badge-green">Here</span> : null}
                   </div>
                   ))}
                 </>}
@@ -324,7 +322,13 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
         </aside>
       </div>
 
-      {ev.approval_status === 'approved' && !ev.isPast && !myRsvp && !waitPos && (
+      {canCheckIn && checkInOpen && (
+        <div className="event-mobile-bar">
+          <div style={{ flex: 1, minWidth: 0, fontWeight: 700 }}>{sheet ? `${sheet.here} of ${sheet.total} here` : 'Check-in is open'}</div>
+          <Link to={`/events/${ev.id}/checkin`} className="btn btn-primary">Check families in</Link>
+        </div>
+      )}
+      {!(canCheckIn && checkInOpen) && ev.approval_status === 'approved' && !ev.isPast && !myRsvp && !waitPos && (
         <div className="event-mobile-bar">
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontWeight: 700, fontSize: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{fmt.long(ev.event_date)} · {fmt.time(ev.event_date)}</div>

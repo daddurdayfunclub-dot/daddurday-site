@@ -50,9 +50,12 @@ export default function Dashboard() {
   const [hosting, setHosting] = useState([])
   const [saved, setSaved] = useState([])
   const [waits, setWaits] = useState([])
+  const [checkins, setCheckins] = useState([])
   const [tribeEvents, setTribeEvents] = useState(null)
 
   async function load() {
+    const { data: ci } = await supabase.rpc('my_checkin_events')
+    setCheckins(ci || [])
     const { data: w } = await supabase.from('event_waitlist').select('id, event_id, kid_count, events(*)').eq('member_id', user.id)
     setWaits((w || []).filter(x => x.events && !isPast(x.events)))
     const [{ data: r }, { data: h }, { data: s }] = await Promise.all([
@@ -105,6 +108,16 @@ export default function Dashboard() {
               <Link to="/events" className="btn btn-primary btn-sm">Find an event <ArrowRight size={18} strokeWidth={2} /></Link>
             </div>
           </div>
+          {checkins.length > 0 && (
+            <div style={{ marginTop: 24 }}>
+              {checkins.map(c => (
+                <Link key={c.event_id} to={`/events/${c.event_id}/checkin`} className="checkin-cta" style={{ marginBottom: 8 }}>
+                  <span><span style={{ display: 'block', fontSize: 13, letterSpacing: '.08em', textTransform: 'uppercase' }}>Check-in is open · {fmt.time(c.event_date)}</span>{c.title}</span>
+                  <span style={{ whiteSpace: 'nowrap' }}>{c.here} of {c.families} here <ArrowRight size={20} strokeWidth={2.5} style={{ verticalAlign: 'middle' }} /></span>
+                </Link>
+              ))}
+            </div>
+          )}
           <div className="dash-tabs" role="tablist" aria-label="Dashboard sections">
             {TABS.map(([k, label]) => (
               <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{label}</button>
@@ -139,9 +152,6 @@ export default function Dashboard() {
                 {hosting.map(ev => (
                   <div key={ev.id} style={{ position: 'relative' }}>
                     <EventRow ev={ev} />
-                    {ev.approval_status === 'approved' && Date.now() >= new Date(ev.event_date).getTime() - 2 * 3600e3 && (
-                      <Link to={`/events/${ev.id}#checkin`} className="badge badge-navy" style={{ position: 'absolute', top: 8, right: 0, textDecoration: 'none' }}>Check families in</Link>
-                    )}
                     {ev.approval_status !== 'approved' && (
                       <span className={`badge ${ev.approval_status === 'declined' ? 'badge-red' : 'badge-amber'}`} style={{ position: 'absolute', top: 8, right: 0 }}>
                         {ev.approval_status === 'declined' ? 'Not approved' : 'Waiting for approval'}
