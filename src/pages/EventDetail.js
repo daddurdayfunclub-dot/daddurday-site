@@ -66,7 +66,7 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
   useEffect(() => {
     if (!canSeeAttendees) { setAttendees(null); return }
     (async () => {
-      const { data } = await supabase.from('rsvps').select('id, adult_count, kid_count, kid_ids, members(first_name, email)').eq('event_id', id)
+      const { data } = await supabase.from('rsvps').select('id, adult_count, kid_count, kid_ids, checked_in_at, members(first_name, email)').eq('event_id', id)
       const ids = (data || []).flatMap(r => r.kid_ids || [])
       const { data: kids } = ids.length ? await supabase.from('kids').select('id, name, birth_year, birth_month, age').in('id', ids) : { data: [] }
       const byId = Object.fromEntries((kids || []).map(k => [k.id, k]))
@@ -87,6 +87,11 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
     const { error } = await supabase.from('rsvps').delete().eq('id', myRsvp.id).eq('member_id', user.id)
     if (!error) { track('rsvp_cancel', { event_id: id }); setConfirmCancel(false); flash("You're off the list. Thanks for letting us know."); loadMine(); load() }
   }
+  async function checkIn(a, present) {
+    setAttendees(list => list.map(x => x.id === a.id ? { ...x, checked_in_at: present ? new Date().toISOString() : null } : x))
+    const { error } = await supabase.rpc('set_checkin', { p_rsvp: a.id, p_present: present })
+    if (error) { flash(error.message); setAttendees(list => list.map(x => x.id === a.id ? { ...x, checked_in_at: a.checked_in_at } : x)) }
+  }
   async function leaveWaitlist() {
     const { error } = await supabase.from('event_waitlist').delete().eq('event_id', id).eq('member_id', user.id)
     if (!error) { flash("You're off the waitlist."); loadMine(); load() }
@@ -106,6 +111,8 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
     </div></div>
   )
 
+  const startMs = new Date(ev.event_date).getTime(), endMs = new Date(ev.end_date || ev.event_date).getTime()
+  const checkInOpen = Date.now() >= startMs - 2 * 3600e3 && Date.now() <= endMs + 3 * 86400e3
   const pct = ev.max_spots ? Math.min(100, Math.round(100 * ev.families / ev.max_spots)) : 0
   const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([ev.location, ev.address].filter(Boolean).join(', '))}`
   const mapEmbed = `https://www.google.com/maps?q=${encodeURIComponent([ev.location, ev.address].filter(Boolean).join(', '))}&output=embed`
@@ -151,6 +158,12 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
                 </div>
               )}
             </div>
+          )}
+          {attendees && attendees.length > 0 && checkInOpen && ev.approval_status === 'approved' && (
+            <a href="#checkin" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, background: 'var(--brand-navy)', color: 'var(--brand-sand)', padding: '14px 16px', marginBottom: 20, textDecoration: 'none', borderRadius: 'var(--radius)', minHeight: 44 }}>
+              <span><strong>Check-in is open.</strong> Tap "Here" for each family as they arrive.</span>
+              <span style={{ color: 'var(--brand-orange)', fontWeight: 700, whiteSpace: 'nowrap' }}>{attendees.filter(a => a.checked_in_at).length}/{attendees.length} here</span>
+            </a>
           )}
           {ev.approval_status === 'declined' && (
             <div role="status" style={{ background: 'var(--red-bg)', color: 'var(--error)', padding: 16, marginBottom: 20, fontWeight: 600 }}>
@@ -263,15 +276,27 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
             {attendees && waiting > 0 && <div style={{ fontSize: 14, color: 'var(--brand-slate)', marginTop: 4 }}>{waiting} on the waitlist. They move up automatically if someone cancels.</div>}
           </div>
           {attendees && (
-            <div style={{ borderTop: '1px solid var(--border-subtle)', marginTop: 20, paddingTop: 20 }}>
+            <div id="checkin" style={{ borderTop: '1px solid var(--border-subtle)', marginTop: 20, paddingTop: 20, scrollMarginTop: 90 }}>
               <div className="eyebrow" style={{ marginBottom: 8 }}>Host view · only hosts and organizers see this</div>
               {attendees.length === 0 ? <div style={{ fontSize: 14, color: 'var(--brand-slate)' }}>No RSVPs yet. Share the link to get families in.</div>
-                : attendees.map(a => (
-                  <div key={a.id} style={{ padding: '10px 0', borderBottom: '1px solid var(--border-subtle)', fontSize: 14 }}>
-                    <div style={{ fontWeight: 700 }}>{a.members?.first_name || 'Member'}</div>
-                    <div style={{ color: 'var(--brand-slate)' }}>{a.adult_count || 1} adult{(a.adult_count || 1) > 1 ? 's' : ''}{a.kids.length ? ` · ${a.kids.map(k => `${k.name || 'Kid'} (${ageOf(k) ?? '?'})`).join(', ')}` : a.kid_count ? ` · ${a.kid_count} kid${a.kid_count > 1 ? 's' : ''}` : ''}</div>
+                : <>
+                  {checkInOpen && <div style={{ fontSize: 14, fontWeight: 700, margin: '4px 0 8px' }}>Check-in · {attendees.filter(a => a.checked_in_at).length} of {attendees.length} here</div>}
+                  {attendees.map(a => (
+                  <div key={a.id} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '10px 0', borderBottom: '1px solid var(--border-subtle)', fontSize: 14 }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontWeight: 700 }}>{a.members?.first_name || 'Member'}</div>
+                      <div style={{ color: 'var(--brand-slate)' }}>{a.adult_count || 1} adult{(a.adult_count || 1) > 1 ? 's' : ''}{a.kids.length ? ` · ${a.kids.map(k => `${k.name || 'Kid'} (${ageOf(k) ?? '?'})`).join(', ')}` : a.kid_count ? ` · ${a.kid_count} kid${a.kid_count > 1 ? 's' : ''}` : ''}</div>
+                    </div>
+                    {checkInOpen ? (
+                      <label style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 44, padding: '0 12px', cursor: 'pointer', fontWeight: 700, borderRadius: 'var(--radius)',
+                        border: `1px solid ${a.checked_in_at ? 'var(--success)' : 'var(--border-control)'}`, background: a.checked_in_at ? 'var(--green-bg)' : 'transparent', color: a.checked_in_at ? 'var(--success)' : 'var(--brand-navy)' }}>
+                        <input type="checkbox" checked={!!a.checked_in_at} onChange={e => checkIn(a, e.target.checked)} style={{ width: 18, height: 18, accentColor: 'var(--success)' }} />
+                        Here
+                      </label>
+                    ) : a.checked_in_at ? <span className="badge badge-green">Checked in</span> : null}
                   </div>
-                ))}
+                  ))}
+                </>}
               {!ev.isPast && <MessageAttendees eventId={ev.id} count={attendees.length} />}
               {attendees.length > 0 && <button className="link-btn" style={{ minHeight: 44 }} onClick={async () => { try { await navigator.clipboard.writeText(attendees.map(a => a.members?.email).filter(Boolean).join(', ')); flash('Emails copied') } catch {} }}>Copy attendee emails</button>}
             </div>

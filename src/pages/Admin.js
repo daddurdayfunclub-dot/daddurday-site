@@ -760,7 +760,7 @@ function MemberHistory({ person, onClose }) {
     supabase.from('member_audit').select('*').eq('member_id', person.id).order('created_at', { ascending: false }).limit(500).then(({ data }) => setRows(data || []))
   }, [person.id])
   const LABEL = { joined: 'Joined', tribe_changed: 'Tribe changed', role_changed: 'Role changed', rsvp: 'RSVP', rsvp_cancelled: 'Cancelled RSVP', rsvp_removed_by_host: 'RSVP removed by host',
-    hosted_event: 'Hosted an event', waitlist_joined: 'Joined a waitlist', messaged_attendees: 'Messaged attendees', event_approved: 'Event approved', event_declined: 'Event declined', event_pending: 'Event pending',
+    hosted_event: 'Hosted an event', waitlist_joined: 'Joined a waitlist', messaged_attendees: 'Messaged attendees', attended: 'Checked in at event', attendance_cleared: 'Check-in removed', event_approved: 'Event approved', event_declined: 'Event declined', event_pending: 'Event pending',
     move_requested: 'Asked to move', move_recommended: 'Move recommended', move_approved: 'Move approved', move_declined: 'Move declined' }
   const describe = r => {
     const d = r.detail || {}
@@ -793,10 +793,13 @@ function MembersAdmin({ toast }) {
   const [query, setQuery] = useState('')
   const [pending, setPending] = useState(null) // { id, role }
   const [history, setHistory] = useState(null)
+  const [att, setAtt] = useState({})
 
   const load = useCallback(async () => {
     const { data } = await supabase.from('members').select('id, first_name, email, city, role, created_at, kids(id), tribe:tribes(name)').order('created_at', { ascending: false })
     setRows(data || [])
+    const { data: a } = await supabase.rpc('member_attendance')
+    setAtt(Object.fromEntries((a || []).map(x => [x.member_id, x])))
   }, [])
   useEffect(() => { load() }, [load])
 
@@ -823,6 +826,12 @@ function MembersAdmin({ toast }) {
           <div style={{ flex: 1, minWidth: 220 }}>
             <div style={{ fontWeight: 600, color: 'var(--navy)' }}>{r.first_name}{r.id === me.id ? ' (you)' : ''}</div>
             <div style={{ fontSize: 12, color: 'var(--muted)' }}>{r.tribe?.name || 'No tribe'} · {r.email} · {r.city} · {r.kids?.length || 0} kid{(r.kids?.length || 0) === 1 ? '' : 's'} · joined {fmtDate(r.created_at, false)}</div>
+            {att[r.id] && (Number(att[r.id].attended) > 0 || Number(att[r.id].no_shows) > 0) && (
+              <div style={{ fontSize: 12, marginTop: 4, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <span className="badge badge-green">Showed up {att[r.id].attended}</span>
+                {Number(att[r.id].no_shows) > 0 && <span className={`badge ${Number(att[r.id].no_shows) >= 2 ? 'badge-red' : 'badge-amber'}`}>No-show {att[r.id].no_shows}</span>}
+              </div>
+            )}
           </div>
           <button className="btn btn-secondary btn-sm" onClick={() => setHistory(r)}>History</button>
           {isOwner(me) ? (

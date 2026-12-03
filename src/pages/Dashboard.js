@@ -21,7 +21,7 @@ function RsvpItem({ rsvp, past, onCancel }) {
     <div style={{ borderBottom: '1px solid var(--border-subtle)' }}>
       <div className="no-row-border"><EventRow ev={rsvp.events} going={!past} /></div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '0 0 16px', fontSize: 14, color: 'var(--brand-slate)' }}>
-        <span>{past ? 'You went' : 'You’re going'} with {rsvp.kid_count} kid{rsvp.kid_count === 1 ? '' : 's'}</span>
+        <span>{past ? (rsvp.checked_in_at ? 'Checked in' : 'You RSVP’d') : 'You’re going'} with {rsvp.kid_count} kid{rsvp.kid_count === 1 ? '' : 's'}</span>
         {!past && (confirm
           ? <><button className="btn btn-sm" style={{ background: 'var(--error)', color: '#fff' }} onClick={onCancel}>Yes, cancel my RSVP</button>
               <button className="link-btn" style={{ minHeight: 44 }} onClick={() => setConfirm(false)}>Keep it</button></>
@@ -61,7 +61,7 @@ export default function Dashboard() {
       supabase.from('saved_activities').select('*, activities(*)').eq('member_id', user.id)
     ])
     setRsvps((r || []).filter(x => x.events).sort((a, b) => new Date(a.events.event_date) - new Date(b.events.event_date)))
-    setHosting((h || []).filter(e => !isPast(e)))
+    setHosting((h || []).filter(e => new Date(e.end_date || e.event_date).getTime() > Date.now() - 3 * 86400e3)) // keep for 3 days so hosts can check in
     setSaved((s || []).filter(x => x.activities))
   }
   useEffect(() => { if (user) load() }, [user])
@@ -139,6 +139,9 @@ export default function Dashboard() {
                 {hosting.map(ev => (
                   <div key={ev.id} style={{ position: 'relative' }}>
                     <EventRow ev={ev} />
+                    {ev.approval_status === 'approved' && Date.now() >= new Date(ev.event_date).getTime() - 2 * 3600e3 && (
+                      <Link to={`/events/${ev.id}#checkin`} className="badge badge-navy" style={{ position: 'absolute', top: 8, right: 0, textDecoration: 'none' }}>Check families in</Link>
+                    )}
                     {ev.approval_status !== 'approved' && (
                       <span className={`badge ${ev.approval_status === 'declined' ? 'badge-red' : 'badge-amber'}`} style={{ position: 'absolute', top: 8, right: 0 }}>
                         {ev.approval_status === 'declined' ? 'Not approved' : 'Waiting for approval'}
