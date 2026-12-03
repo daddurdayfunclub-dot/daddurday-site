@@ -138,9 +138,10 @@ function Thread({ otherId, conv, onSent }) {
     const body = text.trim()
     if (!body) return
     setBusy(true); setError('')
-    const { error } = await supabase.rpc('send_message', { p_to: otherId, p_body: body })
+    const { data, error } = await supabase.rpc('send_message', { p_to: otherId, p_body: body })
     setBusy(false)
     if (error) { setError(error.message); return }
+    if (!data) { setError("That message wasn't sent. It looks like it breaks the code of conduct (no sexual language or slurs). Edit it and try again."); return }
     setText('')
     await onSent()
   }

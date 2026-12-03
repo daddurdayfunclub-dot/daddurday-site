@@ -447,3 +447,11 @@ label:focus-within .switch { outline: 3px solid var(--brand-orange); outline-off
 .nav-dm .dm-badge, .unread-dot { background: #D92D20; color: #fff; box-shadow: 0 0 0 2px var(--surface-white, #fff); }
 .hamburger { position: relative; }
 .unread-dot { position: absolute; top: 8px; right: 6px; width: 10px; height: 10px; border-radius: 50%; padding: 0; min-width: 0; }
+.checkin-row-paid { cursor: default; flex-wrap: wrap; list-style: none; }
+.checkin-row-paid .checkin-mark { cursor: pointer; background: var(--surface-white); font: inherit; font-weight: 700; font-size: 14px; color: var(--brand-navy); min-width: 88px; justify-content: center; }
+.checkin-row-paid .checkin-mark:disabled { cursor: default; opacity: .6; }
+.checkin-mark.paid { background: var(--brand-navy); border-color: var(--brand-navy); color: var(--brand-sand); }
+.checkin-row-paid .checkin-mark.on { background: var(--success); border-color: var(--success); color: #fff; }
+.when-toggle { display: inline-flex; border: 1px solid var(--border-subtle); border-radius: var(--radius); overflow: hidden; }
+.when-toggle button { min-height: 44px; padding: 0 16px; border: 0; background: transparent; font: inherit; font-weight: 600; font-size: 14px; color: var(--brand-navy); cursor: pointer; }
+.when-toggle button[aria-pressed="true"] { background: var(--brand-navy); color: var(--brand-sand); }

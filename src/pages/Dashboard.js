@@ -1,12 +1,12 @@
 // Member home: your next Saturday, events you host, your RSVPs, saved ideas, profile.
 import { useState, useEffect } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
-import { ArrowRight, Plus, Settings } from 'lucide-react'
+import { ArrowRight, Plus, Settings, Camera } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
 import { isStaff } from '../lib/roles'
 import { track } from '../lib/track'
-import { loadEvents, nextSaturday, fmt } from '../lib/events'
+import { loadEvents, nextSaturday, fmt, decorate } from '../lib/events'
 import { toggleSaved } from '../lib/activities'
 import EventRow from '../components/EventRow'
 import ActivityCard from '../components/ActivityCard'
@@ -33,6 +33,36 @@ function RsvpItem({ rsvp, past, onCancel }) {
   )
 }
 
+// Past events you went to, missed or hosted, with a way back into each event's photos
+function PastEvents({ list }) {
+  if (list === null) return <div className="loading-center"><div className="spinner" /></div>
+  if (!list.length) return <Empty title="No past events yet." body="After your first Saturday, it shows up here with its photos." to="/events" cta="Find an event" />
+  return (
+    <div style={{ borderTop: '1px solid var(--border-subtle)' }}>
+      {list.map(x => {
+        const hosted = x.my_role === 'hosted'
+        const status = hosted ? { label: 'You hosted', tone: 'amber' }
+          : x.checked_in ? { label: 'You went', tone: 'green' }
+          : x.checkin_used ? { label: 'Missed', tone: 'red' }
+          : { label: "You RSVP'd", tone: '' }
+        const ended = new Date(x.ev.end_date || x.ev.event_date).getTime()
+        const canAdd = hosted || (Date.now() - ended < 30 * 86400e3)
+        return (
+          <div key={x.ev.id} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+            <div className="no-row-border"><EventRow ev={x.ev} badges={[status]} /></div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap', padding: '0 0 16px', fontSize: 14, color: 'var(--brand-slate)' }}>
+              {!hosted && x.kid_count != null && <span>With {x.kid_count} kid{x.kid_count === 1 ? '' : 's'}</span>}
+              <Link to={`/events/${x.ev.id}#photos`} className="link-btn" style={{ minHeight: 44, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <Camera size={16} strokeWidth={2} /> {x.photos > 0 ? `${x.photos} photo${x.photos === 1 ? '' : 's'}` : canAdd ? 'Add photos' : 'Photos'}
+              </Link>
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 function Empty({ title, body, to, cta }) {
   return (
     <div style={{ padding: '32px 0', borderTop: '1px solid var(--border-subtle)', borderBottom: '1px solid var(--border-subtle)' }}>
@@ -54,6 +84,9 @@ export default function Dashboard() {
   const [waits, setWaits] = useState([])
   const [checkins, setCheckins] = useState([])
   const [tribeEvents, setTribeEvents] = useState(null)
+  const [pastEvents, setPastEvents] = useState(null)
+  const when = params.get('when') === 'past' ? 'past' : 'upcoming'
+  const setWhen = w => setParams(w === 'past' ? { tab: 'events', when: 'past' } : { tab: 'events' })
 
   async function load() {
     const { data: ci } = await supabase.rpc('my_checkin_events')
@@ -68,6 +101,8 @@ export default function Dashboard() {
     setRsvps((r || []).filter(x => x.events).sort((a, b) => new Date(a.events.event_date) - new Date(b.events.event_date)))
     setHosting((h || []).filter(e => new Date(e.end_date || e.event_date).getTime() > Date.now() - 3 * 86400e3)) // keep for 3 days so hosts can check in
     setSaved((s || []).filter(x => x.activities))
+    const { data: pe } = await supabase.rpc('my_past_events')
+    setPastEvents((pe || []).map(x => ({ ...x, ev: decorate(x.ev) })))
   }
   useEffect(() => { if (user) load() }, [user])
   useEffect(() => { if (user) loadEvents({ tribeId: member?.tribe_id || null }).then(l => setTribeEvents(l.slice(0, 3))) }, [user, member?.tribe_id])
@@ -92,7 +127,7 @@ export default function Dashboard() {
   const past = (rsvps || []).filter(r => isPast(r.events)).reverse()
   const next = upcoming[0]
   const sat = nextSaturday()
-  const stats = [[upcoming.length, 'Coming up', 'events'], [past.length, 'Saturdays so far', 'events'], [saved.length, 'Saved ideas', 'saved'], [kids.length, kids.length === 1 ? 'Kid' : 'Kids', 'profile']]
+  const stats = [[upcoming.length, 'Coming up', 'events'], [past.length, 'Saturdays so far', 'events-past'], [saved.length, 'Saved ideas', 'saved'], [kids.length, kids.length === 1 ? 'Kid' : 'Kids', 'profile']]
 
   return (
     <div>
@@ -141,7 +176,7 @@ export default function Dashboard() {
           {tab === 'home' && <>
             <div className="dash-stats">
               {stats.map(([n, label, t]) => (
-                <button key={label} onClick={() => setTab(t)}>
+                <button key={label} onClick={() => (t === 'events-past' ? setWhen('past') : setTab(t))}>
                   <span className="display">{n}</span><span>{label}</span>
                 </button>
               ))}
@@ -178,6 +213,11 @@ export default function Dashboard() {
           </>}
 
           {tab === 'events' && <>
+            <div className="when-toggle" role="group" aria-label="Which events" style={{ marginBottom: 24 }}>
+              <button aria-pressed={when === 'upcoming'} onClick={() => setWhen('upcoming')}>Coming up ({upcoming.length})</button>
+              <button aria-pressed={when === 'past'} onClick={() => setWhen('past')}>Past{pastEvents ? ` (${pastEvents.length})` : ''}</button>
+            </div>
+            {when === 'past' ? <PastEvents list={pastEvents} /> : <>
             <div className="eyebrow">Coming up</div>
             <div style={{ marginTop: 8, borderTop: '1px solid var(--border-subtle)' }}>
               {upcoming.length ? upcoming.map(r => <RsvpItem key={r.id} rsvp={r} onCancel={() => cancelRsvp(r)} />)
@@ -197,11 +237,7 @@ export default function Dashboard() {
                 ))}
               </div>
             </>}
-            {past.length > 0 && <>
-              <div className="eyebrow" style={{ marginTop: 40 }}>Saturdays so far</div>
-              <div style={{ marginTop: 8, borderTop: '1px solid var(--border-subtle)', opacity: 0.85 }}>
-                {past.map(r => <RsvpItem key={r.id} rsvp={r} past />)}
-              </div>
+            {pastEvents?.length > 0 && <button className="link-btn" style={{ minHeight: 44, marginTop: 24 }} onClick={() => setWhen('past')}>See your past events ({pastEvents.length}) <ArrowRight size={16} strokeWidth={2} style={{ verticalAlign: 'middle' }} /></button>}
             </>}
           </>}
 

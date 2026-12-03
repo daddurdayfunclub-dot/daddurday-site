@@ -1,10 +1,10 @@
 import { useEffect, useState, useCallback } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, CalendarDays, MapPin, Users, Clock, Calendar, Share2, Flag, ShieldCheck, Check } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CalendarDays, MapPin, Users, Clock, Calendar, Share2, Flag, ShieldCheck, Check, Camera } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
 import { track } from '../lib/track'
-import { decorate, fmt, timeRange, ageRange, duration, downloadIcs, shareEvent, LIVE_TRIBE } from '../lib/events'
+import { decorate, fmt, timeRange, ageRange, duration, downloadIcs, shareEvent, LIVE_TRIBE, isPaidPrice } from '../lib/events'
 import CategoryIcon from '../components/CategoryIcon'
 import RSVPModal from '../components/RSVPModal'
 import MessageAttendees from '../components/MessageAttendees'
@@ -71,7 +71,7 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
   useEffect(() => {
     if (!canSeeAttendees) { setAttendees(null); return }
     (async () => {
-      const { data } = await supabase.from('rsvps').select('id, adult_count, kid_count, kid_ids, checked_in_at, members(first_name, email)').eq('event_id', id)
+      const { data } = await supabase.from('rsvps').select('id, adult_count, kid_count, kid_ids, checked_in_at, paid_at, members(first_name, email)').eq('event_id', id)
       const ids = (data || []).flatMap(r => r.kid_ids || [])
       const { data: kids } = ids.length ? await supabase.from('kids').select('id, name, birth_year, birth_month, age').in('id', ids) : { data: [] }
       const byId = Object.fromEntries((kids || []).map(k => [k.id, k]))
@@ -241,6 +241,16 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
             </section>
           )}
 
+          {user && ev.approval_status === 'approved' && Date.now() < startMs - 30 * 60e3 && (myRsvp || canCheckIn) && (
+            <section className="event-section">
+              <h2>Photos</h2>
+              <div className="album-note" style={{ marginBottom: 0 }}>
+                <Camera size={18} strokeWidth={1.75} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
+                <div>The photo album opens on this page when the event starts. Everyone who's going can add photos from their phone, up to 30 days after. Albums are private to the families who went, the tribe and organizers.</div>
+              </div>
+            </section>
+          )}
+
           <section className="event-section">
             <h2>Where we'll meet</h2>
             {showMap ? (
@@ -312,6 +322,7 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
                       <div style={{ fontWeight: 700 }}>{a.members?.first_name || 'Member'}</div>
                       <div style={{ color: 'var(--brand-slate)' }}>{a.adult_count || 1} adult{(a.adult_count || 1) > 1 ? 's' : ''}{a.kids.length ? ` · ${a.kids.map(k => `${k.name || 'Kid'} (${ageOf(k) ?? '?'})`).join(', ')}` : a.kid_count ? ` · ${a.kid_count} kid${a.kid_count > 1 ? 's' : ''}` : ''}</div>
                     </div>
+                    {isPaidPrice(ev.price) && a.paid_at ? <span className="badge">Paid</span> : null}
                     {a.checked_in_at ? <span className="badge badge-green">Here</span> : null}
                   </div>
                   ))}

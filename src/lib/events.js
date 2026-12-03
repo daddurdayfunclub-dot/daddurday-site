@@ -118,3 +118,6 @@ export function repeatDates(dateStr, rule, count) {
   }
   return out
 }
+
+// "$10", "$5 per kid" count as paid; "Free", "$0", empty do not
+export const isPaidPrice = p => !!p && /[1-9]/.test(p) && !/^\s*free/i.test(p)

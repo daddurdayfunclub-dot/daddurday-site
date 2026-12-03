@@ -14,11 +14,15 @@ export default function Events() {
   const [tribes, setTribes] = useState([])
   const [events, setEvents] = useState(null)
   const [mine, setMine] = useState([])
+  const [past, setPast] = useState(null)
+  const [photoCounts, setPhotoCounts] = useState({})
   const [params, setParams] = useSearchParams()
   const category = params.get('category') || 'All'
   const tribeSlug = params.get('tribe') || member?.tribe?.slug || 'all'
   const setCategory = c => { const p = Object.fromEntries(params); if (c === 'All') delete p.category; else p.category = c; setParams(p) }
   const setTribe = t => { const p = Object.fromEntries(params); p.tribe = t; setParams(p) }
+  const when = params.get('when') === 'past' ? 'past' : 'upcoming'
+  const setWhen = w => { const p = Object.fromEntries(params); if (w === 'past') p.when = 'past'; else delete p.when; setParams(p) }
 
   useEffect(() => { loadEvents().then(setEvents); loadTribes().then(all => setTribes(all.filter(t => t.status === 'live'))) }, [])
   useEffect(() => {
@@ -26,7 +30,21 @@ export default function Events() {
     supabase.from('rsvps').select('event_id').eq('member_id', user.id).then(({ data }) => setMine((data || []).map(r => r.event_id)))
   }, [user])
 
-  const filtered = useMemo(() => (events || []).filter(e => (category === 'All' || e.category === category) && (tribeSlug === 'all' || e.tribe?.slug === tribeSlug)), [events, category, tribeSlug])
+  // Past events, newest first, with photo counts for members
+  useEffect(() => {
+    if (when !== 'past' || past !== null) return
+    loadEvents({ upcoming: false }).then(async all => {
+      const list = all.filter(e => new Date(e.end_date || e.event_date) < new Date()).reverse()
+      setPast(list)
+      if (user && list.length) {
+        const { data } = await supabase.rpc('event_photo_counts', { p_events: list.map(e => e.id) })
+        setPhotoCounts(Object.fromEntries((data || []).map(r => [r.event_id, r.photos])))
+      }
+    })
+  }, [when, past, user])
+
+  const source = when === 'past' ? past : events
+  const filtered = useMemo(() => (source || []).filter(e => (category === 'All' || e.category === category) && (tribeSlug === 'all' || e.tribe?.slug === tribeSlug)), [source, category, tribeSlug])
   // Group by local date
   const groups = useMemo(() => {
     const g = []
@@ -59,6 +77,10 @@ export default function Events() {
       </section>
       <section className="section" style={{ paddingTop: 0 }}>
         <div className="section-inner">
+          <div className="when-toggle" role="group" aria-label="Which events" style={{ marginBottom: 16 }}>
+            <button aria-pressed={when === 'upcoming'} onClick={() => setWhen('upcoming')}>Coming up</button>
+            <button aria-pressed={when === 'past'} onClick={() => setWhen('past')}>Past events</button>
+          </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 24 }} role="group" aria-label="Filter by activity">
             <label style={{ ...chip(false), paddingRight: 4 }}>
               <MapPin size={18} strokeWidth={1.75} aria-hidden="true" />
@@ -76,8 +98,13 @@ export default function Events() {
             {category !== 'All' && <button className="link-btn" style={{ minHeight: 44, padding: '0 8px' }} onClick={() => setCategory('All')}>Clear</button>}
           </div>
 
-          {events === null ? <div className="loading-center"><div className="spinner" /></div>
-            : filtered.length === 0 ? (
+          {source === null ? <div className="loading-center"><div className="spinner" /></div>
+            : filtered.length === 0 && when === 'past' ? (
+              <div style={{ padding: '40px 0', borderTop: '1px solid var(--border-subtle)' }}>
+                <p style={{ fontSize: 17, fontWeight: 600, marginBottom: 6 }}>No past events {category === 'All' ? 'here' : `in ${category}`} yet.</p>
+                <p style={{ color: 'var(--brand-slate)' }}>Once Saturdays happen, they show up here with their photo albums.</p>
+              </div>
+            ) : filtered.length === 0 ? (
               <div style={{ padding: '40px 0', borderTop: '1px solid var(--border-subtle)' }}>
                 <p style={{ fontSize: 17, fontWeight: 600, marginBottom: 6 }}>{category === 'All' ? 'Nothing scheduled near you yet.' : `No ${category} events scheduled yet.`}</p>
                 <p style={{ color: 'var(--brand-slate)', marginBottom: 16 }}>{category === 'All' ? 'Be the first. Any member can host a meetup.' : `Be the first. Any member can host a ${category.toLowerCase()} meetup.`}</p>
@@ -89,7 +116,8 @@ export default function Events() {
             ) : groups.map(g => (
               <div key={g.key} style={{ marginBottom: 32 }}>
                 <h2 className="eyebrow" style={{ color: 'var(--brand-navy)', marginBottom: 8 }}>{fmt.full(g.date)}</h2>
-                <div className="event-list">{g.items.map(ev => <EventRow key={ev.id} ev={ev} going={mine.includes(ev.id)} />)}</div>
+                <div className="event-list">{g.items.map(ev => <EventRow key={ev.id} ev={ev} going={mine.includes(ev.id)}
+                  badges={when === 'past' ? [...(mine.includes(ev.id) ? [{ label: "You RSVP'd", tone: 'green' }] : []), ...(photoCounts[ev.id] ? [{ label: `${photoCounts[ev.id]} photo${photoCounts[ev.id] === 1 ? '' : 's'}` }] : [])] : []} />)}</div>
               </div>
             ))}
         </div>

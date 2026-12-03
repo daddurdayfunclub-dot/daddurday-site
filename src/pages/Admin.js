@@ -958,7 +958,7 @@ function ReportsAdmin({ toast }) {
                 {r.member?.suspended_at && <span className="badge badge-red" style={{ marginLeft: 8 }}>Suspended</span>}
                 {r.event && !r.event.is_active && <span className="badge" style={{ marginLeft: 8 }}>Event hidden</span>}
               </div>
-              <div style={{ fontSize: 13, color: 'var(--muted)' }}>From {r.reporter?.first_name || 'a member'} · {fmtDate(r.created_at)}</div>
+              <div style={{ fontSize: 13, color: 'var(--muted)' }}>{r.auto ? 'From the automatic filter' : `From ${r.reporter?.first_name || 'a member'}`} · {fmtDate(r.created_at)}</div>
             </div>
             {r.details && <p style={{ fontSize: 15, marginTop: 8, whiteSpace: 'pre-line' }}>{r.details}</p>}
             {r.photo_id && r.event && <p style={{ fontSize: 14, marginTop: 4 }}>The photo was hidden automatically. <Link to={`/events/${r.event.id}#photos`} style={{ color: 'var(--accent-text)', fontWeight: 600 }}>Review it in the album</Link> (hidden photos are marked), then delete it or put it back.</p>}
@@ -986,7 +986,9 @@ const SETTINGS = [
   ['noshow_member_email', 'Email members who miss an event',
     'The morning after an event, a friendly "We missed you" email goes to anyone who RSVP\'d but wasn\'t checked in. Only sent when the host used check-in at that event.'],
   ['noshow_chief_alert', 'Alert organizers about repeat no-shows',
-    'When a member misses 2 events within 90 days, their tribe\'s chief and the admins get a private heads-up email. The member doesn\'t see it.']
+    'When a member misses 2 events within 90 days, their tribe\'s chief and the admins get a private heads-up email. The member doesn\'t see it.'],
+  ['filter_swearing', 'Block swear words in messages',
+    'Sexual language and slurs are always blocked in direct messages, host messages and photo captions, and organizers get a report. Turn this on to also block everyday swearing (the F-word and similar). The sender just sees a note to edit the message; no report is made.']
 ]
 
 function SettingsAdmin({ toast }) {
