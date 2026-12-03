@@ -88,3 +88,33 @@ export async function shareEvent(ev) {
   if (navigator.share) { try { await navigator.share(data); return 'shared' } catch { return null } }
   try { await navigator.clipboard.writeText(url); return 'copied' } catch { return null }
 }
+
+// Dates for a repeating event, as YYYY-MM-DD strings (local calendar days).
+// weekly / biweekly step by 7 / 14 days; monthly keeps the same weekday slot
+// ("2nd Saturday", or "last Saturday" when the first date is the month's last one).
+export const REPEAT_LABEL = { weekly: 'Every week', biweekly: 'Every 2 weeks', monthly: 'Every month' }
+export function repeatDates(dateStr, rule, count) {
+  const [y, m, d] = dateStr.split('-').map(Number)
+  const first = new Date(y, m - 1, d)
+  const pad = n => String(n).padStart(2, '0')
+  const iso = dt => `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`
+  if (!rule) return [dateStr]
+  const out = []
+  const weekday = first.getDay(), nth = Math.ceil(d / 7)
+  const daysIn = (yy, mm) => new Date(yy, mm + 1, 0).getDate()
+  const isLast = d + 7 > daysIn(y, m - 1)
+  for (let i = 0; i < count; i++) {
+    if (i === 0) { out.push(dateStr); continue }
+    if (rule === 'monthly') {
+      const firstOfMonth = new Date(y, m - 1 + i, 1)
+      const yy = firstOfMonth.getFullYear(), mm = firstOfMonth.getMonth()
+      const offset = (weekday - firstOfMonth.getDay() + 7) % 7
+      let day = 1 + offset + (Math.min(nth, 4) - 1) * 7
+      if (isLast) while (day + 7 <= daysIn(yy, mm)) day += 7
+      out.push(iso(new Date(yy, mm, day)))
+    } else {
+      out.push(iso(new Date(y, m - 1, d + i * (rule === 'biweekly' ? 14 : 7))))
+    }
+  }
+  return out
+}

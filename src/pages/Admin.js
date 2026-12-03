@@ -27,9 +27,22 @@ const TABS = [
   { id: 'members', label: 'Members', staff: false },
   { id: 'stats', label: 'Stats', staff: false },
   { id: 'emails', label: 'Inbox & emails', staff: false },
+  { id: 'settings', label: 'Settings', staff: false },
 ]
 
 // ---------- small helpers ----------
+
+// Pending events, with each repeating series shown once (its first date)
+function groupSeries(list) {
+  const out = [], seen = {}
+  for (const ev of [...list].sort((a, b) => new Date(a.event_date) - new Date(b.event_date))) {
+    if (ev.series_id && seen[ev.series_id]) { seen[ev.series_id].dates++; continue }
+    const item = { ev, dates: 1 }
+    if (ev.series_id) seen[ev.series_id] = item
+    out.push(item)
+  }
+  return out
+}
 
 function toLocalInput(iso) {
   if (!iso) return ''
@@ -275,7 +288,10 @@ function EventsAdmin({ toast }) {
     if (!error) { toast(ev.is_active ? 'Event hidden from the website' : 'Event is live on the website'); load() }
   }
   async function review(ev, status) {
-    const { error } = await supabase.from('events').update({ approval_status: status, reviewed_by: me.id, reviewed_at: new Date().toISOString() }).eq('id', ev.id)
+    // A repeating event is reviewed as one: every pending date in the series
+    let q = supabase.from('events').update({ approval_status: status, reviewed_by: me.id, reviewed_at: new Date().toISOString() })
+    q = ev.series_id ? q.eq('series_id', ev.series_id).eq('approval_status', 'pending') : q.eq('id', ev.id)
+    const { error } = await q
     if (error) toast(error.message, 'error'); else { toast(status === 'approved' ? 'Approved. It is live.' : 'Declined'); load() }
   }
   async function remove(ev) {
@@ -293,17 +309,17 @@ function EventsAdmin({ toast }) {
     <div>
       {pending.length > 0 && (
         <div style={{ ...card, borderLeft: '4px solid var(--brand-orange)', padding: 20, marginBottom: 24 }}>
-          <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 4 }}>Waiting for approval ({pending.length})</div>
+          <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 4 }}>Waiting for approval ({groupSeries(pending).length})</div>
           <div style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 12 }}>Proposed by members. Approving publishes the event and opens RSVPs.</div>
-          {pending.map(ev => (
+          {groupSeries(pending).map(({ ev, dates }) => (
             <div key={ev.id} style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', padding: '12px 0', borderTop: '1px solid var(--border)' }}>
               <div style={{ flex: 1, minWidth: 200 }}>
                 <div style={{ fontWeight: 600 }}>{ev.title}</div>
-                <div style={{ fontSize: 12, color: 'var(--muted)' }}>{ev.category} · {fmtDate(ev.event_date)} · {ev.location}</div>
+                <div style={{ fontSize: 12, color: 'var(--muted)' }}>{ev.category} · {fmtDate(ev.event_date)}{dates > 1 ? ` · repeats, ${dates} dates` : ''} · {ev.location}</div>
               </div>
               <Link to={`/events/${ev.id}`} className="btn btn-secondary btn-sm">View</Link>
               {(isAdminLevel(me) || isChief(me)) && <>
-                <button className="btn btn-primary btn-sm" onClick={() => review(ev, 'approved')}>Approve</button>
+                <button className="btn btn-primary btn-sm" onClick={() => review(ev, 'approved')}>{dates > 1 ? `Approve all ${dates}` : 'Approve'}</button>
                 <button className="btn btn-secondary btn-sm" onClick={() => review(ev, 'declined')}>Decline</button>
               </>}
             </div>
@@ -334,6 +350,8 @@ function EventsAdmin({ toast }) {
               </div>
             </div>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {ev.approval_status === 'approved' && Date.now() >= new Date(ev.event_date).getTime() - 2 * 3600e3 && Date.now() <= new Date(ev.end_date || ev.event_date).getTime() + 3 * 86400e3 &&
+                <Link to={`/events/${ev.id}/checkin`} className="btn btn-primary btn-sm">Check in</Link>}
               <button className="btn btn-dark btn-sm" onClick={() => setViewing(ev)}>Attendees</button>
               <button className="btn btn-secondary btn-sm" onClick={() => setEditing(ev)}>Edit</button>
               <button className="btn btn-secondary btn-sm" onClick={() => toggleActive(ev)}>{ev.is_active ? 'Hide' : 'Show'}</button>
@@ -745,7 +763,7 @@ function MemberHistory({ person, onClose }) {
     supabase.from('member_audit').select('*').eq('member_id', person.id).order('created_at', { ascending: false }).limit(500).then(({ data }) => setRows(data || []))
   }, [person.id])
   const LABEL = { joined: 'Joined', tribe_changed: 'Tribe changed', role_changed: 'Role changed', rsvp: 'RSVP', rsvp_cancelled: 'Cancelled RSVP', rsvp_removed_by_host: 'RSVP removed by host',
-    hosted_event: 'Hosted an event', event_approved: 'Event approved', event_declined: 'Event declined', event_pending: 'Event pending',
+    hosted_event: 'Hosted an event', waitlist_joined: 'Joined a waitlist', messaged_attendees: 'Messaged attendees', attended: 'Checked in at event', attendance_cleared: 'Check-in removed', event_approved: 'Event approved', event_declined: 'Event declined', event_pending: 'Event pending',
     move_requested: 'Asked to move', move_recommended: 'Move recommended', move_approved: 'Move approved', move_declined: 'Move declined' }
   const describe = r => {
     const d = r.detail || {}
@@ -778,10 +796,13 @@ function MembersAdmin({ toast }) {
   const [query, setQuery] = useState('')
   const [pending, setPending] = useState(null) // { id, role }
   const [history, setHistory] = useState(null)
+  const [att, setAtt] = useState({})
 
   const load = useCallback(async () => {
     const { data } = await supabase.from('members').select('id, first_name, email, city, role, created_at, kids(id), tribe:tribes(name)').order('created_at', { ascending: false })
     setRows(data || [])
+    const { data: a } = await supabase.rpc('member_attendance')
+    setAtt(Object.fromEntries((a || []).map(x => [x.member_id, x])))
   }, [])
   useEffect(() => { load() }, [load])
 
@@ -806,8 +827,14 @@ function MembersAdmin({ toast }) {
       {list.map(r => (
         <div key={r.id} style={{ ...card, display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
           <div style={{ flex: 1, minWidth: 220 }}>
-            <div style={{ fontWeight: 600, color: 'var(--navy)' }}>{r.first_name}{r.id === me.id ? ' (you)' : ''}</div>
+            <div style={{ fontWeight: 600, color: 'var(--navy)' }}><Link to={`/members/${r.id}`} style={{ color: 'inherit' }}>{r.first_name}</Link>{r.id === me.id ? ' (you)' : ''}</div>
             <div style={{ fontSize: 12, color: 'var(--muted)' }}>{r.tribe?.name || 'No tribe'} · {r.email} · {r.city} · {r.kids?.length || 0} kid{(r.kids?.length || 0) === 1 ? '' : 's'} · joined {fmtDate(r.created_at, false)}</div>
+            {att[r.id] && (Number(att[r.id].attended) > 0 || Number(att[r.id].no_shows) > 0) && (
+              <div style={{ fontSize: 12, marginTop: 4, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <span className="badge badge-green">Showed up {att[r.id].attended}</span>
+                {Number(att[r.id].no_shows) > 0 && <span className={`badge ${Number(att[r.id].no_shows) >= 2 ? 'badge-red' : 'badge-amber'}`}>No-show {att[r.id].no_shows}</span>}
+              </div>
+            )}
           </div>
           <button className="btn btn-secondary btn-sm" onClick={() => setHistory(r)}>History</button>
           {isOwner(me) ? (
@@ -838,10 +865,51 @@ function MembersAdmin({ toast }) {
 // ---------- Stats ----------
 
 const EMAIL_LABEL = {
-  rsvp_confirmed: 'RSVP confirmation', event_reminder: 'Day-before reminder', rsvp_cancelled: 'RSVP cancelled', rsvp_removed: 'RSVP removed by host',
+  rsvp_confirmed: 'RSVP confirmation', noshow_member: 'We missed you', noshow_alert: 'No-show alert', waitlist_promoted: 'Moved up from waitlist', weekly_digest: 'Weekly digest', event_reminder: 'Day-before reminder', rsvp_cancelled: 'RSVP cancelled', rsvp_removed: 'RSVP removed by host',
   host_rsvp: 'New RSVP (to host)', host_cancel: 'Cancellation (to host)', host_message: 'Host message', event_changed: 'Event changed',
   event_cancelled: 'Event cancelled', event_pending: 'Event to review', event_approved: 'Event approved', event_declined: 'Event declined',
   welcome: 'Welcome', new_member: 'New member alert', tribe_changed: 'Tribe changed', move_request: 'Move request', move_declined: 'Move declined', contact: 'Contact form'
+}
+
+const SETTINGS = [
+  ['noshow_member_email', 'Email members who miss an event',
+    'The morning after an event, a friendly "We missed you" email goes to anyone who RSVP\'d but wasn\'t checked in. Only sent when the host used check-in at that event.'],
+  ['noshow_chief_alert', 'Alert organizers about repeat no-shows',
+    'When a member misses 2 events within 90 days, their tribe\'s chief and the admins get a private heads-up email. The member doesn\'t see it.']
+]
+
+function SettingsAdmin({ toast }) {
+  const { member: me } = useAuth()
+  const [vals, setVals] = useState(null)
+  useEffect(() => {
+    supabase.from('app_settings').select('key, value, updated_at').then(({ data }) => setVals(Object.fromEntries((data || []).map(r => [r.key, r]))))
+  }, [])
+  async function flip(key, on) {
+    setVals(v => ({ ...v, [key]: { ...v[key], value: on } }))
+    const { error } = await supabase.from('app_settings').update({ value: on, updated_by: me.id, updated_at: new Date().toISOString() }).eq('key', key)
+    if (error) { toast(error.message, 'error'); setVals(v => ({ ...v, [key]: { ...v[key], value: !on } })) }
+    else toast(on ? 'Turned on' : 'Turned off')
+  }
+  if (!vals) return <div className="loading-center"><div className="spinner" /></div>
+  return (
+    <div style={{ maxWidth: 720 }}>
+      <div style={{ fontWeight: 700, fontSize: 18, marginBottom: 4 }}>Club settings</div>
+      <p style={{ fontSize: 14, color: 'var(--muted)', marginBottom: 16 }}>Switches for features that affect every tribe. Changes take effect right away.</p>
+      {SETTINGS.map(([key, title, desc]) => {
+        const on = vals[key]?.value === true
+        return (
+          <label key={key} style={{ ...card, display: 'flex', gap: 16, alignItems: 'flex-start', cursor: 'pointer', padding: 20 }}>
+            <div style={{ flex: 1 }}>
+              <div style={{ fontWeight: 700, fontSize: 16 }}>{title}</div>
+              <p style={{ fontSize: 14, color: 'var(--muted)', marginTop: 4 }}>{desc}</p>
+            </div>
+            <span className={`switch ${on ? 'on' : ''}`} aria-hidden="true"><span /></span>
+            <input type="checkbox" className="sr-only" checked={on} onChange={e => flip(key, e.target.checked)} aria-label={title} />
+          </label>
+        )
+      })}
+    </div>
+  )
 }
 
 function EmailsAdmin() {
@@ -1127,6 +1195,7 @@ export default function Admin() {
         {tab === 'members' && isAdminLevel(member) && <MembersAdmin toast={toast} />}
         {tab === 'stats' && isAdminLevel(member) && <StatsAdmin />}
         {tab === 'emails' && isAdminLevel(member) && <EmailsAdmin />}
+        {tab === 'settings' && isAdminLevel(member) && <SettingsAdmin toast={toast} />}
       </div></div>
       {toastMsg && <div className={`toast ${toastMsg.kind}`}>{toastMsg.msg}</div>}
     </div>

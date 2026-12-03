@@ -32,6 +32,12 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
   const [ev, setEv] = useState(undefined)
   const [attendees, setAttendees] = useState(null)
   const [myRsvp, setMyRsvp] = useState(null)
+  const [waitPos, setWaitPos] = useState(null)   // my place on the waitlist (1 = next)
+  const [waiting, setWaiting] = useState(0)      // families on the waitlist
+  const [series, setSeries] = useState([])       // other dates of a repeating event
+  const [showWait, setShowWait] = useState(false)
+  const [going, setGoing] = useState([])          // signed-in members see who's going
+  const [sheet, setSheet] = useState(null)        // check-in counts for host / admins / chief
   const [showRsvp, setShowRsvp] = useState(false)
   const [showMap, setShowMap] = useState(false)
   const [confirmCancel, setConfirmCancel] = useState(false)
@@ -42,11 +48,19 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
     if (!row) { setEv(null); return }
     const [{ data: counts }, { data: hosts }] = await Promise.all([supabase.rpc('event_rsvp_counts'), supabase.rpc('event_hosts')])
     setEv(decorate(row, (counts || []).find(c => c.event_id === id), (hosts || []).find(h => h.event_id === id)))
+    const { data: wl } = await supabase.rpc('event_waitlist_counts')
+    setWaiting(Number((wl || []).find(w => w.event_id === id)?.waiting || 0))
+    if (row.series_id) {
+      const { data: sib } = await supabase.from('events').select('id, event_date, approval_status').eq('series_id', row.series_id).order('event_date')
+      setSeries((sib || []).filter(x => new Date(x.event_date) > new Date()))
+    } else setSeries([])
   }, [id])
   const loadMine = useCallback(async () => {
     if (!user) { setMyRsvp(null); return }
     const { data } = await supabase.from('rsvps').select('id, kid_count, adult_count').eq('event_id', id).eq('member_id', user.id).maybeSingle()
     setMyRsvp(data || null)
+    const { data: pos } = await supabase.rpc('my_waitlist_position', { p_event: id })
+    setWaitPos(!data && typeof pos === 'number' ? pos : null)
   }, [id, user])
   useEffect(() => { load() }, [load])
   // The host (and organizers) see who's coming, including kids' names and ages
@@ -54,24 +68,40 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
   useEffect(() => {
     if (!canSeeAttendees) { setAttendees(null); return }
     (async () => {
-      const { data } = await supabase.from('rsvps').select('id, adult_count, kid_count, kid_ids, members(first_name, email)').eq('event_id', id)
+      const { data } = await supabase.from('rsvps').select('id, adult_count, kid_count, kid_ids, checked_in_at, members(first_name, email)').eq('event_id', id)
       const ids = (data || []).flatMap(r => r.kid_ids || [])
       const { data: kids } = ids.length ? await supabase.from('kids').select('id, name, birth_year, birth_month, age').in('id', ids) : { data: [] }
       const byId = Object.fromEntries((kids || []).map(k => [k.id, k]))
       setAttendees((data || []).map(r => ({ ...r, kids: (r.kid_ids || []).map(k => byId[k]).filter(Boolean) })))
     })()
   }, [canSeeAttendees, id, ev?.families])
-  async function review(status) {
-    const { error } = await supabase.from('events').update({ approval_status: status, reviewed_by: user.id, reviewed_at: new Date().toISOString() }).eq('id', id)
+  async function review(status, all = false) {
+    let q = supabase.from('events').update({ approval_status: status, reviewed_by: user.id, reviewed_at: new Date().toISOString() })
+    q = all && ev.series_id ? q.eq('series_id', ev.series_id).eq('approval_status', 'pending') : q.eq('id', id)
+    const { error } = await q
     if (error) flash(error.message); else { flash(status === 'approved' ? 'Approved. It is live.' : 'Declined.'); load() }
   }
   useEffect(() => { loadMine() }, [loadMine])
+  const canCheckIn = !!(ev && user && ev.approval_status === 'approved' &&
+    (ev.created_by === user.id || isAdminLevel(member) || (isChief(member) && ev.tribe_id === member?.tribe_id)))
+  useEffect(() => {
+    if (!canCheckIn) { setSheet(null); return }
+    supabase.rpc('checkin_list', { p_event: id }).then(({ data }) => setSheet(data ? { total: data.length, here: data.filter(r => r.checked_in_at).length } : null))
+  }, [canCheckIn, id])
+  useEffect(() => {
+    if (!user) { setGoing([]); return }
+    supabase.rpc('event_going', { p_event: id }).then(({ data }) => setGoing(data || []))
+  }, [user, id, ev?.families])
   useEffect(() => { if (ev) document.title = `${ev.title} | Daddurday Fun Club` }, [ev])
 
   const flash = msg => { setToast(msg); setTimeout(() => setToast(''), 3000) }
   async function cancel() {
     const { error } = await supabase.from('rsvps').delete().eq('id', myRsvp.id).eq('member_id', user.id)
     if (!error) { track('rsvp_cancel', { event_id: id }); setConfirmCancel(false); flash("You're off the list. Thanks for letting us know."); loadMine(); load() }
+  }
+  async function leaveWaitlist() {
+    const { error } = await supabase.from('event_waitlist').delete().eq('event_id', id).eq('member_id', user.id)
+    if (!error) { flash("You're off the waitlist."); loadMine(); load() }
   }
   async function share() {
     const r = await shareEvent(ev)
@@ -88,6 +118,8 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
     </div></div>
   )
 
+  const startMs = new Date(ev.event_date).getTime(), endMs = new Date(ev.end_date || ev.event_date).getTime()
+  const checkInOpen = Date.now() >= startMs - 2 * 3600e3 && Date.now() <= endMs + 3 * 86400e3
   const pct = ev.max_spots ? Math.min(100, Math.round(100 * ev.families / ev.max_spots)) : 0
   const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([ev.location, ev.address].filter(Boolean).join(', '))}`
   const mapEmbed = `https://www.google.com/maps?q=${encodeURIComponent([ev.location, ev.address].filter(Boolean).join(', '))}&output=embed`
@@ -98,8 +130,11 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
     ? <button className="btn btn-full" disabled>This event has happened</button>
     : myRsvp
       ? <div className="btn btn-full" style={{ background: 'var(--green-bg)', color: 'var(--success)', cursor: 'default' }}><Check size={18} strokeWidth={2.5} /> You're going</div>
+      : waitPos
+        ? <div className="btn btn-full" style={{ background: 'var(--surface-muted)', cursor: 'default' }}>You're #{waitPos} on the waitlist</div>
       : ev.isFull
-        ? <button className="btn btn-full" disabled>Full</button>
+        ? (user ? <button className="btn btn-primary btn-full" onClick={() => setShowWait(true)}>Join the waitlist</button>
+                : <button className="btn btn-primary btn-full" onClick={onSignupClick}>Join free to get on the waitlist</button>)
         : user
           ? <button className="btn btn-primary btn-full" onClick={() => setShowRsvp(true)}>RSVP {(ev.price || 'Free').toLowerCase() === 'free' ? 'free' : ''} <ArrowRight size={18} strokeWidth={2} /></button>
           : <button className="btn btn-primary btn-full" onClick={onSignupClick}>Join free to RSVP <ArrowRight size={18} strokeWidth={2} /></button>
@@ -117,8 +152,16 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
               <strong>Waiting for approval.</strong> Only the host and club organizers can see this page. It goes live, and RSVPs open, once it's approved.
               {(isAdminLevel(member) || isChief(member)) && (
                 <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
-                  <button className="btn btn-primary btn-sm" onClick={() => review('approved')}>Approve and publish</button>
-                  <button className="btn btn-secondary btn-sm" onClick={() => review('declined')}>Decline</button>
+                  {series.filter(x => x.approval_status === 'pending').length > 1
+                    ? <>
+                        <button className="btn btn-primary btn-sm" onClick={() => review('approved', true)}>Approve all {series.filter(x => x.approval_status === 'pending').length} dates</button>
+                        <button className="btn btn-secondary btn-sm" onClick={() => review('approved')}>Just this date</button>
+                        <button className="btn btn-secondary btn-sm" onClick={() => review('declined', true)}>Decline all</button>
+                      </>
+                    : <>
+                        <button className="btn btn-primary btn-sm" onClick={() => review('approved')}>Approve and publish</button>
+                        <button className="btn btn-secondary btn-sm" onClick={() => review('declined')}>Decline</button>
+                      </>}
                 </div>
               )}
             </div>
@@ -143,6 +186,15 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
           <div className="eyebrow" style={{ marginTop: 28 }}>{ev.tribe ? <Link to={`/tribes/${ev.tribe.slug}`} style={{ color: 'inherit', textDecoration: 'none' }}>{ev.tribe.name} tribe</Link> : `${LIVE_TRIBE} tribe`} · {ev.category}</div>
           <h1 className="display" style={{ fontSize: 'clamp(45px, 5vw, 64px)', lineHeight: 1, margin: '8px 0 24px' }}>{ev.title}</h1>
           {!ev.is_active && <p className="badge badge-red" style={{ marginBottom: 16 }}>This event is no longer listed</p>}
+          {canCheckIn && checkInOpen && (
+            <Link to={`/events/${ev.id}/checkin`} className="checkin-cta">
+              <span>Check families in</span>
+              <span>{sheet ? `${sheet.here} of ${sheet.total} here` : ''} <ArrowRight size={20} strokeWidth={2.5} style={{ verticalAlign: 'middle' }} /></span>
+            </Link>
+          )}
+          {canCheckIn && !checkInOpen && !ev.isPast && (
+            <Link to={`/events/${ev.id}/checkin`} className="btn btn-secondary" style={{ marginBottom: 24 }}>Check-in list · opens 2 hours before</Link>
+          )}
 
           <div className="event-facts">
             <Fact icon={CalendarDays} title={fmt.long(ev.event_date)} sub={timeRange(ev)} />
@@ -150,6 +202,18 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
             <Fact icon={Users} title={ageRange(ev)} sub="Kids with their dads" />
             <Fact icon={Clock} title={duration(ev) || (ev.price || 'Free')} sub={duration(ev) ? (ev.price || 'Free') : null} />
           </div>
+
+          {series.length > 1 && (
+            <section className="event-section">
+              <h2>Repeats {({ weekly: 'every week', biweekly: 'every 2 weeks', monthly: 'every month' })[ev.repeat_rule] || 'regularly'}</h2>
+              <p style={{ fontSize: 15, color: 'var(--brand-slate)', marginBottom: 12 }}>Each date has its own RSVP. Pick the ones that work for you.</p>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {series.map(x => x.id === ev.id
+                  ? <span key={x.id} className="btn btn-sm" style={{ background: 'var(--brand-navy)', color: 'var(--brand-sand)', cursor: 'default' }}>{fmt.long(x.event_date)}</span>
+                  : <Link key={x.id} to={`/events/${x.id}`} className="btn btn-secondary btn-sm">{fmt.long(x.event_date)}{x.approval_status !== 'approved' ? ' (pending)' : ''}</Link>)}
+              </div>
+            </section>
+          )}
 
           {ev.description && (
             <section className="event-section">
@@ -165,7 +229,7 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
                 <div style={{ width: 48, height: 48, borderRadius: '50%', background: 'var(--surface-muted)', border: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 }}>
                   {ev.host.host_name.split(' ').map(p => p[0]).join('').slice(0, 2)}
                 </div>
-                <div><div style={{ fontWeight: 700 }}>{ev.host.host_name}</div><div style={{ fontSize: 14, color: 'var(--brand-slate)' }}>{ROLE[ev.host.host_role] || 'Host'} · {ev.tribe?.name || LIVE_TRIBE} tribe</div></div>
+                <div><div style={{ fontWeight: 700 }}>{user && ev.created_by ? <Link to={`/members/${ev.created_by}`} style={{ color: 'var(--brand-navy)' }}>{ev.host.host_name}</Link> : ev.host.host_name}</div><div style={{ fontSize: 14, color: 'var(--brand-slate)' }}>{ROLE[ev.host.host_role] || 'Host'} · {ev.tribe?.name || LIVE_TRIBE} tribe</div></div>
               </div>
               <p style={{ fontSize: 15, color: 'var(--brand-slate)', marginBottom: 12 }}>Your host will welcome first-timers and help families get settled.</p>
               <Link to="/code-of-conduct" className="link-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44 }}><ShieldCheck size={20} strokeWidth={1.75} /> Read the code of conduct</Link>
@@ -204,6 +268,10 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
               {confirmCancel ? 'Tap again to cancel your RSVP' : "Can't make it? Cancel RSVP"}
             </button>
           )}
+          {waitPos && !ev.isPast && (
+            <p style={{ fontSize: 14, color: 'var(--brand-slate)', marginTop: 8 }}>If a spot opens, you're in automatically and we'll email you. <button className="link-btn" style={{ minHeight: 44 }} onClick={leaveWaitlist}>Leave waitlist</button></p>
+          )}
+          {ev.isFull && !myRsvp && !waitPos && waiting > 0 && <p style={{ fontSize: 14, color: 'var(--brand-slate)', marginTop: 8 }}>{waiting} famil{waiting === 1 ? 'y' : 'ies'} on the waitlist.</p>}
           {!user && !ev.isPast && <p style={{ fontSize: 13, color: 'var(--brand-slate)', marginTop: 10 }}>Already a member? <button className="link-btn" onClick={onLoginClick}>Log in</button></p>}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8, marginTop: 12 }}>
             <button className="btn btn-secondary btn-sm" onClick={() => downloadIcs(ev)}><Calendar size={18} strokeWidth={1.75} /> Calendar</button>
@@ -215,17 +283,34 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
             {ev.families > 0
               ? <div style={{ fontWeight: 700 }}>{ev.families} famil{ev.families === 1 ? 'y' : 'ies'}{ev.kids > 0 ? ` + ${ev.kids} kid${ev.kids === 1 ? '' : 's'}` : ''}</div>
               : <div style={{ color: 'var(--brand-slate)' }}>Be the first family in.</div>}
+            {going.length > 0 && (
+              <ul style={{ listStyle: 'none', padding: 0, margin: '12px 0 0' }}>
+                {going.map((g, i) => {
+                  const ages = (g.kid_ages || []).filter(a => a !== null)
+                  const kids = ages.length ? `kids ${ages.join(', ')}` : g.kid_count ? `${g.kid_count} kid${g.kid_count > 1 ? 's' : ''}` : ''
+                  const label = <><strong>{g.display_name}</strong>{g.is_host ? ' (host)' : ''}{kids ? <span style={{ color: 'var(--brand-slate)' }}> · {kids}</span> : ''}</>
+                  return <li key={i} style={{ padding: '6px 0', fontSize: 14 }}>{g.member_id ? <Link to={`/members/${g.member_id}`} style={{ color: 'var(--brand-navy)', textDecoration: 'none' }}>{label}</Link> : label}</li>
+                })}
+              </ul>
+            )}
+            {!user && ev.families > 0 && <p style={{ fontSize: 13, color: 'var(--brand-slate)', marginTop: 8 }}>Members can see who's going.</p>}
+            {attendees && waiting > 0 && <div style={{ fontSize: 14, color: 'var(--brand-slate)', marginTop: 4 }}>{waiting} on the waitlist. They move up automatically if someone cancels.</div>}
           </div>
           {attendees && (
-            <div style={{ borderTop: '1px solid var(--border-subtle)', marginTop: 20, paddingTop: 20 }}>
+            <div id="checkin" style={{ borderTop: '1px solid var(--border-subtle)', marginTop: 20, paddingTop: 20, scrollMarginTop: 90 }}>
               <div className="eyebrow" style={{ marginBottom: 8 }}>Host view · only hosts and organizers see this</div>
               {attendees.length === 0 ? <div style={{ fontSize: 14, color: 'var(--brand-slate)' }}>No RSVPs yet. Share the link to get families in.</div>
-                : attendees.map(a => (
-                  <div key={a.id} style={{ padding: '10px 0', borderBottom: '1px solid var(--border-subtle)', fontSize: 14 }}>
-                    <div style={{ fontWeight: 700 }}>{a.members?.first_name || 'Member'}</div>
-                    <div style={{ color: 'var(--brand-slate)' }}>{a.adult_count || 1} adult{(a.adult_count || 1) > 1 ? 's' : ''}{a.kids.length ? ` · ${a.kids.map(k => `${k.name || 'Kid'} (${ageOf(k) ?? '?'})`).join(', ')}` : a.kid_count ? ` · ${a.kid_count} kid${a.kid_count > 1 ? 's' : ''}` : ''}</div>
+                : <>
+                  {attendees.map(a => (
+                  <div key={a.id} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '10px 0', borderBottom: '1px solid var(--border-subtle)', fontSize: 14 }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontWeight: 700 }}>{a.members?.first_name || 'Member'}</div>
+                      <div style={{ color: 'var(--brand-slate)' }}>{a.adult_count || 1} adult{(a.adult_count || 1) > 1 ? 's' : ''}{a.kids.length ? ` · ${a.kids.map(k => `${k.name || 'Kid'} (${ageOf(k) ?? '?'})`).join(', ')}` : a.kid_count ? ` · ${a.kid_count} kid${a.kid_count > 1 ? 's' : ''}` : ''}</div>
+                    </div>
+                    {a.checked_in_at ? <span className="badge badge-green">Here</span> : null}
                   </div>
-                ))}
+                  ))}
+                </>}
               {!ev.isPast && <MessageAttendees eventId={ev.id} count={attendees.length} />}
               {attendees.length > 0 && <button className="link-btn" style={{ minHeight: 44 }} onClick={async () => { try { await navigator.clipboard.writeText(attendees.map(a => a.members?.email).filter(Boolean).join(', ')); flash('Emails copied') } catch {} }}>Copy attendee emails</button>}
             </div>
@@ -237,17 +322,26 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
         </aside>
       </div>
 
-      {ev.approval_status === 'approved' && !ev.isPast && !myRsvp && !ev.isFull && (
+      {canCheckIn && checkInOpen && (
+        <div className="event-mobile-bar">
+          <div style={{ flex: 1, minWidth: 0, fontWeight: 700 }}>{sheet ? `${sheet.here} of ${sheet.total} here` : 'Check-in is open'}</div>
+          <Link to={`/events/${ev.id}/checkin`} className="btn btn-primary">Check families in</Link>
+        </div>
+      )}
+      {!(canCheckIn && checkInOpen) && ev.approval_status === 'approved' && !ev.isPast && !myRsvp && !waitPos && (
         <div className="event-mobile-bar">
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontWeight: 700, fontSize: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{fmt.long(ev.event_date)} · {fmt.time(ev.event_date)}</div>
-            <div style={{ fontSize: 13, color: 'var(--brand-slate)' }}>{ev.spotsLeft !== null ? `${ev.spotsLeft} spots left · ` : ''}{ev.price || 'Free'}</div>
+            <div style={{ fontSize: 13, color: 'var(--brand-slate)' }}>{ev.isFull ? 'Full · ' : ev.spotsLeft !== null ? `${ev.spotsLeft} spots left · ` : ''}{ev.price || 'Free'}</div>
           </div>
-          {user ? <button className="btn btn-primary" onClick={() => setShowRsvp(true)}>RSVP</button> : <button className="btn btn-primary" onClick={onSignupClick}>Join to RSVP</button>}
+          {!user ? <button className="btn btn-primary" onClick={onSignupClick}>{ev.isFull ? 'Join for waitlist' : 'Join to RSVP'}</button>
+            : ev.isFull ? <button className="btn btn-primary" onClick={() => setShowWait(true)}>Waitlist</button>
+            : <button className="btn btn-primary" onClick={() => setShowRsvp(true)}>RSVP</button>}
         </div>
       )}
 
       {showRsvp && <RSVPModal event={ev} onClose={() => setShowRsvp(false)} onSuccess={() => { setShowRsvp(false); flash("You're in. See you there."); loadMine(); load() }} />}
+      {showWait && <RSVPModal event={ev} waitlist onClose={() => setShowWait(false)} onSuccess={() => { setShowWait(false); flash("You're on the waitlist."); loadMine(); load() }} />}
       {toast && <div className="toast success" role="status">{toast}</div>}
     </div>
   )

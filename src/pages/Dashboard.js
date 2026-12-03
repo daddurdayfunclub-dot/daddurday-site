@@ -21,7 +21,7 @@ function RsvpItem({ rsvp, past, onCancel }) {
     <div style={{ borderBottom: '1px solid var(--border-subtle)' }}>
       <div className="no-row-border"><EventRow ev={rsvp.events} going={!past} /></div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '0 0 16px', fontSize: 14, color: 'var(--brand-slate)' }}>
-        <span>{past ? 'You went' : 'You’re going'} with {rsvp.kid_count} kid{rsvp.kid_count === 1 ? '' : 's'}</span>
+        <span>{past ? (rsvp.checked_in_at ? 'Checked in' : 'You RSVP’d') : 'You’re going'} with {rsvp.kid_count} kid{rsvp.kid_count === 1 ? '' : 's'}</span>
         {!past && (confirm
           ? <><button className="btn btn-sm" style={{ background: 'var(--error)', color: '#fff' }} onClick={onCancel}>Yes, cancel my RSVP</button>
               <button className="link-btn" style={{ minHeight: 44 }} onClick={() => setConfirm(false)}>Keep it</button></>
@@ -49,16 +49,22 @@ export default function Dashboard() {
   const [rsvps, setRsvps] = useState(null)
   const [hosting, setHosting] = useState([])
   const [saved, setSaved] = useState([])
+  const [waits, setWaits] = useState([])
+  const [checkins, setCheckins] = useState([])
   const [tribeEvents, setTribeEvents] = useState(null)
 
   async function load() {
+    const { data: ci } = await supabase.rpc('my_checkin_events')
+    setCheckins(ci || [])
+    const { data: w } = await supabase.from('event_waitlist').select('id, event_id, kid_count, events(*)').eq('member_id', user.id)
+    setWaits((w || []).filter(x => x.events && !isPast(x.events)))
     const [{ data: r }, { data: h }, { data: s }] = await Promise.all([
       supabase.from('rsvps').select('*, events(*)').eq('member_id', user.id),
       supabase.from('events').select('*').eq('created_by', user.id).order('event_date'),
       supabase.from('saved_activities').select('*, activities(*)').eq('member_id', user.id)
     ])
     setRsvps((r || []).filter(x => x.events).sort((a, b) => new Date(a.events.event_date) - new Date(b.events.event_date)))
-    setHosting((h || []).filter(e => !isPast(e)))
+    setHosting((h || []).filter(e => new Date(e.end_date || e.event_date).getTime() > Date.now() - 3 * 86400e3)) // keep for 3 days so hosts can check in
     setSaved((s || []).filter(x => x.activities))
   }
   useEffect(() => { if (user) load() }, [user])
@@ -67,6 +73,10 @@ export default function Dashboard() {
   async function cancelRsvp(rsvp) {
     const { error } = await supabase.from('rsvps').delete().eq('id', rsvp.id).eq('member_id', user.id)
     if (!error) { track('rsvp_cancel', { event_id: rsvp.event_id }); load() }
+  }
+  async function leaveWait(w) {
+    await supabase.from('event_waitlist').delete().eq('id', w.id)
+    setWaits(list => list.filter(x => x.id !== w.id))
   }
   async function unsave(activity) {
     await toggleSaved(user.id, activity.id, true)
@@ -98,6 +108,16 @@ export default function Dashboard() {
               <Link to="/events" className="btn btn-primary btn-sm">Find an event <ArrowRight size={18} strokeWidth={2} /></Link>
             </div>
           </div>
+          {checkins.length > 0 && (
+            <div style={{ marginTop: 24 }}>
+              {checkins.map(c => (
+                <Link key={c.event_id} to={`/events/${c.event_id}/checkin`} className="checkin-cta" style={{ marginBottom: 8 }}>
+                  <span><span style={{ display: 'block', fontSize: 13, letterSpacing: '.08em', textTransform: 'uppercase' }}>Check-in is open · {fmt.time(c.event_date)}</span>{c.title}</span>
+                  <span style={{ whiteSpace: 'nowrap' }}>{c.here} of {c.families} here <ArrowRight size={20} strokeWidth={2.5} style={{ verticalAlign: 'middle' }} /></span>
+                </Link>
+              ))}
+            </div>
+          )}
           <div className="dash-tabs" role="tablist" aria-label="Dashboard sections">
             {TABS.map(([k, label]) => (
               <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{label}</button>
@@ -155,6 +175,20 @@ export default function Dashboard() {
               {upcoming.length ? upcoming.map(r => <RsvpItem key={r.id} rsvp={r} onCancel={() => cancelRsvp(r)} />)
                 : <Empty title="No RSVPs yet." body="Pick a Saturday and bring the crew." to="/events" cta="Browse events" />}
             </div>
+            {waits.length > 0 && <>
+              <div className="eyebrow" style={{ marginTop: 40 }}>On the waitlist</div>
+              <div style={{ marginTop: 8, borderTop: '1px solid var(--border-subtle)' }}>
+                {waits.map(w => (
+                  <div key={w.id} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+                    <div className="no-row-border"><EventRow ev={w.events} /></div>
+                    <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', padding: '0 0 16px', fontSize: 14, color: 'var(--brand-slate)' }}>
+                      <span>If a spot opens, you're in automatically and we'll email you.</span>
+                      <button className="link-btn" style={{ minHeight: 44 }} onClick={() => leaveWait(w)}>Leave waitlist</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>}
             {past.length > 0 && <>
               <div className="eyebrow" style={{ marginTop: 40 }}>Saturdays so far</div>
               <div style={{ marginTop: 8, borderTop: '1px solid var(--border-subtle)', opacity: 0.85 }}>
