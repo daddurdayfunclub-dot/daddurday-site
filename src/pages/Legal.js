@@ -87,7 +87,9 @@ export function Privacy() {
       <h2>How we use it</h2>
       <p>To run your account, manage RSVPs, email you about events you signed up for and club news, keep events safe, and improve the site. We never sell or rent your information, and we don't use it for advertising.</p>
       <h2>Services we use</h2>
-      <p>Your data is stored with Supabase (database and logins), the site is hosted by Netlify, and emails are sent through Resend. They process data on our behalf and don't use it for their own purposes.</p>
+      <p>Your data is stored with Supabase (database and logins), the site is hosted by Netlify, and emails are sent through Resend. They process data on our behalf and don't use it for their own purposes. Maps, address lookup and directions are provided by Google Maps, and your use of those features is also covered by <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google's Privacy Policy</a>.</p>
+      <h2>Your location</h2>
+      <p>If you tap <strong>Near me</strong> on the Events page, your browser asks before sharing your location. It's used on your device to show distances and is never sent to us or saved. Event locations and meeting spots that hosts add are shown to members on maps.</p>
       <h2>Your choices</h2>
       <ul>
         <li><p>Edit your profile and kids any time from your dashboard.</p></li>

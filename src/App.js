@@ -4,6 +4,7 @@ import { track } from './lib/track'
 import { AuthProvider, useAuth } from './lib/AuthContext'
 import Nav from './components/Nav'
 import Footer from './components/Footer'
+import ErrorBoundary from './components/ErrorBoundary'
 import { SignupModal, LoginModal, ResetPasswordModal } from './components/AuthModals'
 import Home from './pages/Home'
 import Events from './pages/Events'
@@ -63,6 +64,7 @@ function AppContent() {
   const [showSignup, setShowSignup] = useState(false)
   const [showLogin, setShowLogin] = useState(false)
   const { recovering } = useAuth()
+  const { pathname } = useLocation()
   const openSignup = () => { setShowLogin(false); setShowSignup(true); track('signup_open') }
   const openLogin = () => { setShowSignup(false); setShowLogin(true) }
 
@@ -70,6 +72,7 @@ function AppContent() {
     <>
       <RouteEffects />
       <Nav onSignupClick={openSignup} onLoginClick={openLogin} />
+      <ErrorBoundary resetKey={pathname}>
       <Suspense fallback={<div className="loading-center"><div className="spinner" /></div>}>
       <Routes>
         <Route path="/" element={<Home onSignupClick={openSignup} />} />
@@ -99,6 +102,7 @@ function AppContent() {
         <Route path="*" element={<div className="section"><div className="section-inner"><div className="eyebrow slash-eyebrow">404</div><h1 className="display" style={{ fontSize: 'var(--fs-h1)', lineHeight: 'var(--lh-h1)', margin: '12px 0' }}>Wrong trail.</h1><p style={{ fontSize: 19, color: 'var(--brand-slate)', marginBottom: 24 }}>That page doesn't exist. Let's get you back to Saturday.</p><a href="/" className="btn btn-primary">Back to home</a></div></div>} />
       </Routes>
       </Suspense>
+      </ErrorBoundary>
       <Footer onSignupClick={openSignup} />
       {showSignup && <SignupModal onClose={() => setShowSignup(false)} onSwitchToLogin={openLogin} />}
       {recovering && <ResetPasswordModal />}
