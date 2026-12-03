@@ -11,6 +11,7 @@ import { toggleSaved } from '../lib/activities'
 import EventRow from '../components/EventRow'
 import ActivityCard from '../components/ActivityCard'
 import ProfileEditor from '../components/ProfileEditor'
+import InstallTip from '../components/InstallTip'
 
 const TABS = [['home', 'Home'], ['events', 'My events'], ['saved', 'Saved'], ['profile', 'Profile']]
 const isPast = ev => new Date(ev.end_date || ev.event_date) < new Date()
@@ -113,6 +114,7 @@ export default function Dashboard() {
               <strong>Your account is paused.</strong> You can't RSVP or host right now. Questions? <Link to="/contact" style={{ color: 'var(--accent-text)' }}>Contact us</Link>.
             </div>
           )}
+          <InstallTip />
           {checkins.length > 0 && (
             <div style={{ marginTop: 24 }}>
               {checkins.map(c => (

@@ -1,0 +1,19 @@
+{
+  "name": "Daddurday Fun Club",
+  "short_name": "Daddurday",
+  "description": "Saturdays are Daddurdays. A local community for dads and kids.",
+  "start_url": "/dashboard?source=app",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0B1F33",
+  "theme_color": "#F6F1E8",
+  "icons": [
+    { "src": "/brand/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/brand/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/brand/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Find an event", "url": "/events", "icons": [{ "src": "/brand/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Host an event", "url": "/events/new", "icons": [{ "src": "/brand/icon-192.png", "sizes": "192x192" }] }
+  ]
+}
