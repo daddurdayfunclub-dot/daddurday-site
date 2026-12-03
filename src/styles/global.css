@@ -274,3 +274,9 @@ textarea.form-input { min-height: 96px; line-height: 1.5; }
 .panel { background: var(--surface-white); border: 1px solid var(--border-subtle); border-radius: var(--radius); padding: 24px; margin-bottom: 16px; }
 .panel-title { font-family: var(--font-display); font-weight: 700; font-size: 24px; letter-spacing: -0.02em; margin-bottom: 4px; }
 .panel-sub { font-size: 14px; color: var(--brand-slate); margin-bottom: 16px; }
+
+/* Our story */
+.about-why { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; }
+@media (max-width: 760px) { .about-why { grid-template-columns: 1fr; gap: 32px; } }
+.dash-tabs a { color: var(--brand-slate); }
+.dash-tabs a.active { color: var(--brand-navy); border-bottom-color: var(--brand-orange) !important; }

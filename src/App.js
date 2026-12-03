@@ -81,7 +81,7 @@ function AppContent() {
         <Route path="/privacy" element={<Privacy />} />
         <Route path="/terms" element={<Terms />} />
         <Route path="/admin" element={<Suspense fallback={<div className="loading-center"><div className="spinner" style={{borderTopColor:'var(--navy)'}}/></div>}><Admin /></Suspense>} />
-        <Route path="*" element={<div style={{textAlign:'center', padding:'80px 20px'}}><div style={{fontSize:64, marginBottom:16}}>🏕️</div><div style={{fontSize:24, fontWeight:600, marginBottom:8}}>Page not found</div><a href="/" className="btn btn-primary" style={{display:'inline-flex', marginTop:16}}>Back to home</a></div>} />
+        <Route path="*" element={<div className="section"><div className="section-inner"><div className="eyebrow slash-eyebrow">404</div><h1 className="display" style={{ fontSize: 'var(--fs-h1)', lineHeight: 'var(--lh-h1)', margin: '12px 0' }}>Wrong trail.</h1><p style={{ fontSize: 19, color: 'var(--brand-slate)', marginBottom: 24 }}>That page doesn't exist. Let's get you back to Saturday.</p><a href="/" className="btn btn-primary">Back to home</a></div></div>} />
       </Routes>
       <Footer onSignupClick={openSignup} />
       {showSignup && <SignupModal onClose={() => setShowSignup(false)} onSwitchToLogin={openLogin} />}

@@ -14,12 +14,14 @@ import { ROLES, ROLE_INFO, roleOf, isOwner, isAdminLevel, isChief, isStaff } fro
 import RichEditor from '../components/RichEditor'
 import CoverPhotoInput from '../components/CoverPhotoInput'
 import { looksLikeHtml, legacyTextToHtml, sectionsToHtml } from '../lib/richText'
+import { CategoryTile } from '../components/CategoryIcon'
+import { Lock, Plus } from 'lucide-react'
 
 const EVENT_CATEGORIES = CATEGORY_LIST
 const ACTIVITY_CATEGORIES = CATEGORY_LIST
 const TABS = [
   { id: 'events', label: 'Events', staff: true },
-  { id: 'blog', label: 'Blog', staff: true },
+  { id: 'blog', label: 'Journal', staff: true },
   { id: 'activities', label: 'Activities', staff: true },
   { id: 'tribes', label: 'Tribes', staff: true },
   { id: 'members', label: 'Members', staff: false },
@@ -96,7 +98,8 @@ function ConfirmButton({ label = 'Delete', confirmLabel = 'Confirm delete', onCo
   )
 }
 
-const card = { background: '#fff', border: '1px solid var(--border)', borderRadius: 12, padding: '14px 18px', marginBottom: 10 }
+const card = { background: 'var(--surface-white)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius)', padding: '14px 18px', marginBottom: 10 }
+const pill = active => ({ background: active ? 'var(--brand-navy)' : 'transparent', color: active ? 'var(--brand-sand)' : 'var(--brand-navy)', border: '1px solid', borderColor: active ? 'var(--brand-navy)' : 'var(--border-subtle)' })
 
 // ---------- Events ----------
 
@@ -157,10 +160,9 @@ function EventEditor({ initial, onClose, onSaved }) {
         <Field label="Max spots" hint="Families. Blank = no limit"><input className="form-input" type="number" min="1" value={form.max_spots} onChange={e => set('max_spots', e.target.value)} /></Field>
         <Field label="Kids' ages from"><input className="form-input" type="number" min="0" max="18" value={form.age_min} onChange={e => set('age_min', e.target.value)} /></Field>
         <Field label="to"><input className="form-input" type="number" min="0" max="18" value={form.age_max} onChange={e => set('age_max', e.target.value)} /></Field>
-        <Field label="Emoji"><input className="form-input" value={form.image_emoji} onChange={e => set('image_emoji', e.target.value)} maxLength={4} /></Field>
       </Row>
       <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14, marginBottom: 20, cursor: 'pointer' }}>
-        <input type="checkbox" checked={!!form.is_active} onChange={e => set('is_active', e.target.checked)} style={{ accentColor: 'var(--amber)', width: 18, height: 18 }} />
+        <input type="checkbox" checked={!!form.is_active} onChange={e => set('is_active', e.target.checked)} style={{ accentColor: 'var(--brand-navy)', width: 20, height: 20 }} />
         Show this event on the website
       </label>
       <button className="btn btn-primary btn-full btn-lg" onClick={save} disabled={saving}>{saving ? <span className="spinner" /> : 'Save event'}</button>
@@ -205,12 +207,12 @@ function Attendees({ event, onClose, onChanged }) {
     <EditorModal title={`Who's coming`} onClose={onClose}>
       <div style={{ fontWeight: 600, color: 'var(--navy)', marginTop: -12 }}>{event.title}</div>
       <div style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 16 }}>{fmtDate(event.event_date)} · {event.location}</div>
-      {rows === null ? <div className="loading-center"><div className="spinner" style={{ borderTopColor: 'var(--navy)' }} /></div> : (
+      {rows === null ? <div className="loading-center"><div className="spinner"  /></div> : (
         <>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8, marginBottom: 16 }}>
             {[['Families', totals.families + (event.max_spots ? ` / ${event.max_spots}` : '')], ['Adults', totals.adults], ['Kids', totals.kids]].map(([l, v]) => (
-              <div key={l} style={{ background: 'var(--gray)', borderRadius: 10, padding: 12, textAlign: 'center' }}>
-                <div className="bebas" style={{ fontSize: 26, color: 'var(--navy)' }}>{v}</div>
+              <div key={l} style={{ background: 'var(--brand-sand)', borderRadius: 'var(--radius)', padding: 12, textAlign: 'center' }}>
+                <div className="display" style={{ fontSize: 28 }}>{v}</div>
                 <div style={{ fontSize: 11, color: 'var(--muted)' }}>{l}</div>
               </div>
             ))}
@@ -280,7 +282,7 @@ function EventsAdmin({ toast }) {
     if (error) toast(error.message, 'error'); else { toast('Event deleted'); load() }
   }
 
-  if (!events) return <div className="loading-center"><div className="spinner" style={{ borderTopColor: 'var(--navy)' }} /></div>
+  if (!events) return <div className="loading-center"><div className="spinner"  /></div>
   const now = new Date()
   const upcoming = events.filter(e => new Date(e.event_date) >= now)
   const past = events.filter(e => new Date(e.event_date) < now).reverse()
@@ -308,11 +310,11 @@ function EventsAdmin({ toast }) {
         </div>
       )}
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 16 }}>
-        <button className="btn btn-primary" onClick={() => setEditing({})}>+ New event</button>
+        <button className="btn btn-primary" onClick={() => setEditing({})}><Plus size={18} strokeWidth={2} /> New event</button>
         <div style={{ flex: 1 }} />
         {[['Upcoming', false, upcoming.length], ['Past', true, past.length]].map(([l, v, n]) => (
           <button key={l} className="btn btn-sm" onClick={() => setShowPast(v)}
-            style={{ background: showPast === v ? 'var(--navy)' : '#fff', color: showPast === v ? 'var(--amber)' : 'var(--muted)', border: '1.5px solid', borderColor: showPast === v ? 'var(--navy)' : 'var(--border)' }}>{l} ({n})</button>
+            style={pill(showPast === v)}>{l} ({n})</button>
         ))}
       </div>
       {list.length === 0 && <div style={{ ...card, textAlign: 'center', color: 'var(--muted)', padding: 40 }}>{showPast ? 'No past events.' : 'No upcoming events. Create one!'}</div>}
@@ -320,7 +322,7 @@ function EventsAdmin({ toast }) {
         const c = counts[ev.id] || { families: 0, kids: 0 }
         return (
           <div key={ev.id} style={{ ...card, display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap', opacity: ev.is_active ? 1 : 0.6 }}>
-            <div style={{ fontSize: 28 }}>{ev.image_emoji}</div>
+            <CategoryTile category={ev.category} size={48} />
             <div style={{ flex: 1, minWidth: 200 }}>
               <div style={{ fontWeight: 600, color: 'var(--navy)' }}>
                 {ev.title} {!ev.is_active && <span className="badge badge-red" style={{ marginLeft: 6 }}>Hidden</span>}
@@ -427,7 +429,7 @@ function BlogAdmin({ toast, defaultAuthor }) {
     if (error) toast(error.message, 'error'); else { toast('Post deleted'); load() }
   }
 
-  if (!posts) return <div className="loading-center"><div className="spinner" style={{ borderTopColor: 'var(--navy)' }} /></div>
+  if (!posts) return <div className="loading-center"><div className="spinner"  /></div>
   return (
     <div>
       <button className="btn btn-primary" style={{ marginBottom: 16 }} onClick={() => setEditing({})}>+ New post</button>
@@ -538,7 +540,7 @@ function ActivitiesAdmin({ toast }) {
     if (error) toast(error.message, 'error'); else { toast('Activity deleted'); load() }
   }
 
-  if (!items) return <div className="loading-center"><div className="spinner" style={{ borderTopColor: 'var(--navy)' }} /></div>
+  if (!items) return <div className="loading-center"><div className="spinner"  /></div>
   return (
     <div>
       <button className="btn btn-primary" style={{ marginBottom: 16 }} onClick={() => setEditing({})}>+ New activity</button>
@@ -646,7 +648,7 @@ function TribesAdmin({ toast }) {
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 20, alignItems: 'center' }}>
         {tribes.map(t => (
           <button key={t.id} className="btn btn-sm" onClick={() => setSel(t.id)}
-            style={{ background: sel === t.id ? 'var(--navy)' : '#fff', color: sel === t.id ? 'var(--brand-sand)' : 'var(--navy)', border: '1px solid var(--navy)' }}>
+            style={pill(sel === t.id)}>
             {t.name}{t.status !== 'live' ? ' (planned)' : ''}
           </button>
         ))}
@@ -788,7 +790,7 @@ function MembersAdmin({ toast }) {
     setPending(null)
   }
 
-  if (!rows) return <div className="loading-center"><div className="spinner" style={{ borderTopColor: 'var(--navy)' }} /></div>
+  if (!rows) return <div className="loading-center"><div className="spinner"  /></div>
   const q = query.trim().toLowerCase()
   const list = q ? rows.filter(r => [r.first_name, r.email, r.city, r.role].some(v => (v || '').toLowerCase().includes(q))) : rows
   const counts = rows.reduce((m, r) => ({ ...m, [r.role]: (m[r.role] || 0) + 1 }), {})
@@ -904,8 +906,8 @@ function StatsAdmin() {
 
   const Tile = ({ id, label, value, sub }) => (
     <button onClick={() => pick(id)} aria-pressed={view === id}
-      style={{ background: '#fff', border: '1.5px solid', borderColor: view === id ? 'var(--navy)' : 'var(--border)', borderRadius: 12, padding: 16, textAlign: 'center', cursor: 'pointer', fontFamily: 'inherit' }}>
-      <div className="bebas" style={{ fontSize: 32, color: 'var(--navy)', lineHeight: 1 }}>{value}</div>
+      style={{ background: 'var(--surface-white)', border: '1px solid', borderColor: view === id ? 'var(--brand-navy)' : 'var(--border-subtle)', boxShadow: view === id ? 'inset 0 -3px 0 var(--brand-orange)' : 'none', borderRadius: 'var(--radius)', padding: 16, textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit', color: 'var(--brand-navy)' }}>
+      <div className="display" style={{ fontSize: 36, lineHeight: 1 }}>{value}</div>
       <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>{label}</div>
       {sub && <div style={{ fontSize: 11, color: 'var(--amber-dark)', marginTop: 2 }}>{sub}</div>}
     </button>
@@ -982,10 +984,10 @@ function StatsAdmin() {
       <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
         {[[7, 'Last 7 days'], [30, 'Last 30 days'], [90, 'Last 90 days']].map(([d, l]) => (
           <button key={d} className="btn btn-sm" onClick={() => setDays(d)}
-            style={{ background: days === d ? 'var(--navy)' : '#fff', color: days === d ? 'var(--amber)' : 'var(--muted)', border: '1.5px solid', borderColor: days === d ? 'var(--navy)' : 'var(--border)' }}>{l}</button>
+            style={pill(days === d)}>{l}</button>
         ))}
       </div>
-      {!data ? <div className="loading-center"><div className="spinner" style={{ borderTopColor: 'var(--navy)' }} /></div> : (
+      {!data ? <div className="loading-center"><div className="spinner"  /></div> : (
         <>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: 10, marginBottom: 16 }}>
             <Tile id="visitors" label="Visitors" value={data.sessions.length} sub={`${data.views} page views`} />
@@ -1035,38 +1037,38 @@ export default function Admin() {
   const [toastMsg, setToastMsg] = useState(null)
   const toast = (msg, kind = 'success') => { setToastMsg({ msg, kind }); setTimeout(() => setToastMsg(null), 3000) }
 
-  if (loading) return <div className="loading-center"><div className="spinner" style={{ borderTopColor: 'var(--navy)' }} /></div>
+  if (loading) return <div className="loading-center"><div className="spinner"  /></div>
   if (!user) return <Navigate to="/" replace />
   if (!isStaff(member)) return (
     <div style={{ textAlign: 'center', padding: '80px 20px' }}>
-      <div style={{ fontSize: 48, marginBottom: 12 }}>🔒</div>
-      <div style={{ fontSize: 20, fontWeight: 600, color: 'var(--navy)' }}>Admins only</div>
+      <Lock size={40} strokeWidth={1.5} style={{ marginBottom: 12 }} />
+      <div className="display" style={{ fontSize: 32 }}>Organizers only</div>
       <Link to="/dashboard" className="btn btn-primary" style={{ marginTop: 20, display: 'inline-flex' }}>Back to my dashboard</Link>
     </div>
   )
 
   return (
-    <div style={{ background: 'var(--gray)', minHeight: '100vh' }}>
-      <div style={{ background: 'var(--navy)', padding: 'clamp(24px,4vw,40px) 1.5rem 0' }}>
-        <div style={{ maxWidth: 1080, margin: '0 auto' }}>
-          <div className="section-tag section-tag-dark">Admin</div>
-          <h1 className="bebas" style={{ fontSize: 'clamp(28px,5vw,40px)', color: '#fff' }}>{isChief(member) ? 'Chief tools' : 'Club headquarters'}</h1>
-          <div style={{ color: 'rgba(255,255,255,0.6)', fontSize: 14 }}>Signed in as {ROLE_INFO[roleOf(member)].label}{isChief(member) ? '. Your events go live right away; blog posts and guides go to the owner for approval.' : ''}</div>
-          <div style={{ display: 'flex', gap: 4, overflowX: 'auto', marginTop: 16 }}>
+    <div style={{ minHeight: '100vh' }}>
+      <div className="section" style={{ paddingBottom: 0 }}>
+        <div className="section-inner">
+          <div className="eyebrow slash-eyebrow">Admin · {ROLE_INFO[roleOf(member)].label}</div>
+          <h1 className="display" style={{ fontSize: 'clamp(40px,6vw,64px)', lineHeight: 1, margin: '12px 0 8px' }}>{isChief(member) ? 'Chief tools.' : 'Club headquarters.'}</h1>
+          <div style={{ color: 'var(--brand-slate)', fontSize: 15 }}>Signed in as {ROLE_INFO[roleOf(member)].label}{isChief(member) ? '. Your events go live right away. Journal posts and activity guides go to an admin for approval.' : ''}</div>
+          <div className="dash-tabs" role="tablist">
             {TABS.filter(t => t.staff || isAdminLevel(member)).map(t => (
-              <button key={t.id} onClick={() => setTab(t.id)} style={{ padding: '10px 18px', borderRadius: '8px 8px 0 0', border: 'none', cursor: 'pointer', fontFamily: 'inherit', fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap', background: tab === t.id ? 'var(--gray)' : 'rgba(255,255,255,0.08)', color: tab === t.id ? 'var(--navy)' : 'rgba(255,255,255,0.7)' }}>{t.label}</button>
+              <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'active' : ''} onClick={() => setTab(t.id)}>{t.label}</button>
             ))}
           </div>
         </div>
       </div>
-      <div style={{ maxWidth: 1080, margin: '0 auto', padding: 'clamp(20px,4vw,32px) 1.5rem' }}>
+      <div className="section" style={{ paddingTop: 32 }}><div className="section-inner">
         {tab === 'events' && <EventsAdmin toast={toast} />}
         {tab === 'blog' && <BlogAdmin toast={toast} defaultAuthor={member?.first_name || ''} />}
         {tab === 'activities' && <ActivitiesAdmin toast={toast} />}
         {tab === 'tribes' && <TribesAdmin toast={toast} />}
         {tab === 'members' && isAdminLevel(member) && <MembersAdmin toast={toast} />}
         {tab === 'stats' && isAdminLevel(member) && <StatsAdmin />}
-      </div>
+      </div></div>
       {toastMsg && <div className={`toast ${toastMsg.kind}`}>{toastMsg.msg}</div>}
     </div>
   )

@@ -1,9 +1,22 @@
 import { useState } from 'react'
+import { X, ArrowRight, ArrowLeft, MailCheck, CheckCircle2, Plus } from 'lucide-react'
+import mark from '../brand/mark-primary.svg'
 import { useAuth } from '../lib/AuthContext'
 import { track } from '../lib/track'
 import { MONTHS, birthYearOptions } from '../lib/kids'
 import { useEffect } from 'react'
 import { loadTribes } from '../lib/tribes'
+
+function Steps({ step }) {
+  return (
+    <div className="eyebrow" style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+      <span>Step {step} of 2</span>
+      <span aria-hidden="true" style={{ display: 'flex', gap: 4 }}>
+        {[1, 2].map(n => <span key={n} style={{ width: 24, height: 3, background: n <= step ? 'var(--brand-orange)' : 'var(--border-subtle)' }} />)}
+      </span>
+    </div>
+  )
+}
 
 export function SignupModal({ onClose, onSwitchToLogin }) {
   const { signUp } = useAuth()
@@ -59,26 +72,27 @@ export function SignupModal({ onClose, onSwitchToLogin }) {
   return (
     <div className="modal-overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal">
-        <button className="modal-close" onClick={onClose} aria-label="Close">✕</button>
+        <button className="modal-close" onClick={onClose} aria-label="Close"><X size={22} strokeWidth={2} /></button>
         {step === 1 && (
           <>
-            <div className="modal-title">Join the Club 🏕️</div>
-            <div className="modal-sub">Create your free Daddurday account</div>
+            <Steps step={1} />
+            <div className="modal-title">Join the club.</div>
+            <div className="modal-sub">Free. Takes about a minute.</div>
             <div className="form-group">
-              <label className="form-label">Your first name *</label>
-              <input className="form-input" placeholder="Ben" value={form.firstName} onChange={e => update('firstName', e.target.value)} />
+              <label className="form-label" htmlFor="su-name">Your first name *</label>
+              <input id="su-name" autoComplete="given-name" maxLength={60} className="form-input" placeholder="Ben" value={form.firstName} onChange={e => update('firstName', e.target.value)} />
             </div>
             <div className="form-group">
-              <label className="form-label">Email address *</label>
-              <input className="form-input" type="email" placeholder="ben@email.com" value={form.email} onChange={e => update('email', e.target.value)} />
+              <label className="form-label" htmlFor="su-email">Email address *</label>
+              <input id="su-email" autoComplete="email" className="form-input" type="email" placeholder="ben@email.com" value={form.email} onChange={e => update('email', e.target.value)} />
             </div>
             <div className="form-group">
-              <label className="form-label">Password *</label>
-              <input className="form-input" type="password" placeholder="At least 8 characters" value={form.password} onChange={e => update('password', e.target.value)} />
+              <label className="form-label" htmlFor="su-pw">Password *</label>
+              <input id="su-pw" autoComplete="new-password" className="form-input" type="password" placeholder="At least 8 characters" value={form.password} onChange={e => update('password', e.target.value)} />
             </div>
             <div className="form-group">
-              <label className="form-label">City / Neighborhood *</label>
-              <input className="form-input" placeholder="Dana Point" value={form.city} onChange={e => update('city', e.target.value)} />
+              <label className="form-label" htmlFor="su-city">City or neighborhood *</label>
+              <input id="su-city" autoComplete="address-level2" maxLength={80} className="form-input" placeholder="Dana Point" value={form.city} onChange={e => update('city', e.target.value)} />
             </div>
             <div className="form-group">
               <label className="form-label" htmlFor="su-tribe">Your tribe *</label>
@@ -91,7 +105,7 @@ export function SignupModal({ onClose, onSwitchToLogin }) {
               <div className="form-hint">Your home tribe is where you'll see local Saturdays. Changing it later goes through an organizer.</div>
             </div>
             {(form.tribe === '__other' || tribes.some(t => t.slug === form.tribe && t.status !== 'live')) && (
-              <div style={{ background: 'var(--brand-sand)', padding: 14, borderRadius: 'var(--radius)', marginBottom: 16 }}>
+              <div style={{ background: 'var(--brand-sand)', padding: 16, borderLeft: '3px solid var(--brand-orange)', marginBottom: 16 }}>
                 {form.tribe === '__other' && (
                   <div className="form-group"><label className="form-label" htmlFor="su-wcity">Which city?</label>
                     <input id="su-wcity" className="form-input" maxLength={80} value={form.waitlistCity} onChange={e => update('waitlistCity', e.target.value)} placeholder="Oklahoma City" /></div>
@@ -110,20 +124,21 @@ export function SignupModal({ onClose, onSwitchToLogin }) {
                 else if (form.password.length < 8) setError('Password needs at least 8 characters.')
                 else { setError(''); setStep(2) }
               }}>
-              Continue →
+              Continue <ArrowRight size={18} strokeWidth={2} />
             </button>
             {error && <p className="form-error" style={{marginTop:8}}>{error}</p>}
-            <p style={{textAlign:'center', marginTop:16, fontSize:13, color:'var(--muted)'}}>
+            <p style={{textAlign:'center', marginTop:16, fontSize:14, color:'var(--brand-slate)'}}>
               Already a member? <button type="button" className="link-btn" onClick={onSwitchToLogin}>Log in</button>
             </p>
           </>
         )}
         {step === 2 && (
           <>
-            <div className="modal-title">Your Kids 👧👦</div>
+            <Steps step={2} />
+            <div className="modal-title">Your crew.</div>
             <div className="modal-sub">Tell us about the crew. We use birth month and year so ages stay right, and we never show kids' names publicly.</div>
             {form.kids.map((kid, i) => (
-              <div key={i} style={{display:'grid', gridTemplateColumns:'minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr) 36px', gap:8, marginBottom:10, alignItems:'end'}}>
+              <div key={i} style={{display:'grid', gridTemplateColumns:'minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) 44px', gap:8, marginBottom:10, alignItems:'end'}}>
                 <div className="form-group" style={{marginBottom:0}}>
                   {i === 0 && <label className="form-label">Name (optional)</label>}
                   <input className="form-input" placeholder="First name" aria-label={`Kid ${i + 1} name`} value={kid.name} maxLength={40} onChange={e => updateKid(i, 'name', e.target.value)} />
@@ -142,29 +157,29 @@ export function SignupModal({ onClose, onSwitchToLogin }) {
                     {birthYearOptions().map(y => <option key={y} value={y}>{y}</option>)}
                   </select>
                 </div>
-                {i > 0 ? <button onClick={() => removeKid(i)} aria-label={`Remove kid ${i + 1}`} style={{background:'var(--red-bg)', color:'var(--red)', border:'none', borderRadius:8, cursor:'pointer', height:44, fontSize:16}}>✕</button> : <span />}
+                {i > 0 ? <button onClick={() => removeKid(i)} aria-label={`Remove kid ${i + 1}`} style={{background:'transparent', color:'var(--error)', border:'1px solid var(--border-subtle)', borderRadius:'var(--radius)', cursor:'pointer', height:48, display:'flex', alignItems:'center', justifyContent:'center'}}><X size={18} strokeWidth={2} /></button> : <span />}
               </div>
             ))}
-            <button onClick={addKid} className="btn btn-secondary btn-sm" style={{marginBottom:20}}>+ Add another kid</button>
+            <button onClick={addKid} className="btn btn-secondary btn-sm" style={{marginBottom:20}}><Plus size={18} strokeWidth={2} /> Add another kid</button>
             <div className="form-group">
-              <label className="form-label">Favorite activity to do together</label>
-              <input className="form-input" placeholder="Hiking, building things, cooking..." value={form.favoriteActivity} onChange={e => update('favoriteActivity', e.target.value)} />
+              <label className="form-label" htmlFor="su-fav">Favorite thing to do together</label>
+              <input id="su-fav" maxLength={120} className="form-input" placeholder="Hiking, building things, cooking..." value={form.favoriteActivity} onChange={e => update('favoriteActivity', e.target.value)} />
             </div>
             <div className="form-group">
-              <label className="form-label">How did you hear about Daddurday?</label>
-              <select className="form-select" value={form.howHeard} onChange={e => update('howHeard', e.target.value)}>
+              <label className="form-label" htmlFor="su-heard">How did you hear about Daddurday?</label>
+              <select id="su-heard" className="form-select" value={form.howHeard} onChange={e => update('howHeard', e.target.value)}>
                 <option value="">Select one...</option>
                 <option>A friend</option><option>Instagram</option><option>Google search</option><option>At an event</option><option>Other</option>
               </select>
             </div>
-            <label style={{display:'flex', gap:10, alignItems:'flex-start', fontSize:13, lineHeight:1.5, color:'#444', marginBottom:16, cursor:'pointer'}}>
-              <input type="checkbox" checked={form.agreed} onChange={e => update('agreed', e.target.checked)} style={{marginTop:3, width:18, height:18, accentColor:'var(--amber)', flexShrink:0}} />
+            <label style={{display:'flex', gap:10, alignItems:'flex-start', fontSize:14, lineHeight:1.5, color:'var(--brand-navy)', marginBottom:16, cursor:'pointer'}}>
+              <input type="checkbox" checked={form.agreed} onChange={e => update('agreed', e.target.checked)} style={{marginTop:2, width:20, height:20, accentColor:'var(--brand-navy)', flexShrink:0}} />
               <span>I'm 18+ and agree to the <a href="/code-of-conduct" target="_blank" rel="noreferrer">Code of Conduct</a> and <a href="/terms" target="_blank" rel="noreferrer">Terms</a>, and I've read the <a href="/privacy" target="_blank" rel="noreferrer">Privacy Policy</a>.</span>
             </label>
             <div style={{display:'flex', gap:10}}>
-              <button className="btn btn-secondary btn-lg" style={{flex:1}} onClick={() => setStep(1)}>← Back</button>
+              <button className="btn btn-secondary btn-lg" style={{flex:1}} onClick={() => setStep(1)}><ArrowLeft size={18} strokeWidth={2} /> Back</button>
               <button className="btn btn-primary btn-lg" style={{flex:2}} onClick={handleSubmit} disabled={loading}>
-                {loading ? <span className="spinner"/> : "Let's go! 🏕️"}
+                {loading ? <span className="spinner"/> : <>Join the club <ArrowRight size={18} strokeWidth={2} /></>}
               </button>
             </div>
             {error && <p className="form-error" style={{marginTop:8}}>{error}</p>}
@@ -172,8 +187,8 @@ export function SignupModal({ onClose, onSwitchToLogin }) {
         )}
         {step === 3 && (
           <div style={{textAlign:'center', padding:'12px 0'}}>
-            <div style={{fontSize:48, marginBottom:16}}>📬</div>
-            <div className="modal-title">Check your email!</div>
+            <MailCheck size={48} strokeWidth={1.5} color="var(--accent-text)" style={{marginBottom:16}} />
+            <div className="modal-title" style={{paddingRight:0}}>Check your email.</div>
             <div className="modal-sub" style={{marginBottom:0}}>
               We sent a confirmation link to <strong>{form.email}</strong>. Click it to activate your account, then come back and log in.
             </div>
@@ -209,14 +224,14 @@ export function LoginModal({ onClose, onSwitchToSignup }) {
     return (
       <div className="modal-overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
         <div className="modal">
-          <button className="modal-close" onClick={onClose} aria-label="Close">✕</button>
+          <button className="modal-close" onClick={onClose} aria-label="Close"><X size={22} strokeWidth={2} /></button>
           {mode === 'forgot' ? (
             <>
               <div className="modal-title">Reset your password</div>
               <div className="modal-sub">Enter the email you signed up with and we'll send you a link to choose a new password.</div>
               <div className="form-group" style={{marginBottom:24}}>
-                <label className="form-label">Email address</label>
-                <input className="form-input" type="email" autoComplete="email" placeholder="you@email.com" value={form.email}
+                <label className="form-label" htmlFor="fp-email">Email address</label>
+                <input id="fp-email" className="form-input" type="email" autoComplete="email" placeholder="you@email.com" value={form.email}
                   onChange={e => setForm(f => ({...f, email: e.target.value}))}
                   onKeyDown={e => e.key === 'Enter' && handleReset()} />
               </div>
@@ -225,13 +240,13 @@ export function LoginModal({ onClose, onSwitchToSignup }) {
               </button>
               {error && <p className="form-error" style={{marginTop:8}}>{error}</p>}
               <p style={{textAlign:'center', marginTop:16, fontSize:13, color:'var(--muted)'}}>
-                <button type="button" onClick={() => { setMode('login'); setError('') }} style={{background:'none', border:'none', color:'var(--amber)', cursor:'pointer', fontWeight:600, fontFamily:'inherit', fontSize:13}}>← Back to log in</button>
+                <button type="button" className="link-btn" style={{minHeight:44, display:'inline-flex', alignItems:'center', gap:6}} onClick={() => { setMode('login'); setError('') }}><ArrowLeft size={16} strokeWidth={2} /> Back to log in</button>
               </p>
             </>
           ) : (
             <div style={{textAlign:'center', padding:'12px 0'}}>
-              <div style={{fontSize:48, marginBottom:16}}>📬</div>
-              <div className="modal-title">Check your email</div>
+              <MailCheck size={48} strokeWidth={1.5} color="var(--accent-text)" style={{marginBottom:16}} />
+              <div className="modal-title" style={{paddingRight:0}}>Check your email.</div>
               <div className="modal-sub" style={{marginBottom:0}}>
                 If an account exists for <strong>{form.email}</strong>, a reset link is on its way. Click it to choose a new password.
               </div>
@@ -259,16 +274,17 @@ export function LoginModal({ onClose, onSwitchToSignup }) {
   return (
     <div className="modal-overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal">
-        <button className="modal-close" onClick={onClose} aria-label="Close">✕</button>
-        <div className="modal-title">Welcome back 👋</div>
-        <div className="modal-sub">Log in to your Daddurday account</div>
+        <button className="modal-close" onClick={onClose} aria-label="Close"><X size={22} strokeWidth={2} /></button>
+        <img src={mark} alt="" width="56" height="30" style={{ width: 56, height: 'auto', marginBottom: 16 }} />
+        <div className="modal-title">Welcome back.</div>
+        <div className="modal-sub">Log in to see your Saturdays.</div>
         <div className="form-group">
-          <label className="form-label">Email address</label>
-          <input className="form-input" type="email" placeholder="ben@email.com" value={form.email} onChange={e => setForm(f => ({...f, email: e.target.value}))} />
+          <label className="form-label" htmlFor="li-email">Email address</label>
+          <input id="li-email" autoComplete="email" className="form-input" type="email" placeholder="ben@email.com" value={form.email} onChange={e => setForm(f => ({...f, email: e.target.value}))} />
         </div>
         <div className="form-group" style={{marginBottom:24}}>
-          <label className="form-label">Password</label>
-          <input className="form-input" type="password" placeholder="Your password" value={form.password} onChange={e => setForm(f => ({...f, password: e.target.value}))}
+          <label className="form-label" htmlFor="li-pw">Password</label>
+          <input id="li-pw" autoComplete="current-password" className="form-input" type="password" placeholder="Your password" value={form.password} onChange={e => setForm(f => ({...f, password: e.target.value}))}
             onKeyDown={e => e.key === 'Enter' && handleLogin()} />
         </div>
         <button className="btn btn-primary btn-full btn-lg" onClick={handleLogin} disabled={loading}>
@@ -276,9 +292,9 @@ export function LoginModal({ onClose, onSwitchToSignup }) {
         </button>
         {error && <p className="form-error" style={{marginTop:8}}>{error}</p>}
         <p style={{textAlign:'center', marginTop:12, fontSize:13}}>
-          <button type="button" onClick={() => { setMode('forgot'); setError('') }} style={{background:'none', border:'none', color:'var(--muted)', cursor:'pointer', textDecoration:'underline', fontFamily:'inherit', fontSize:13}}>Forgot your password?</button>
+          <button type="button" onClick={() => { setMode('forgot'); setError('') }} className="link-btn" style={{minHeight:44, color:'var(--brand-slate)', textDecoration:'underline', fontWeight:500, fontSize:14}}>Forgot your password?</button>
         </p>
-        <p style={{textAlign:'center', marginTop:8, fontSize:13, color:'var(--muted)'}}>
+        <p style={{textAlign:'center', marginTop:4, fontSize:14, color:'var(--brand-slate)'}}>
           Not a member yet? <button type="button" className="link-btn" onClick={onSwitchToSignup}>Join free</button>
         </p>
       </div>
@@ -313,22 +329,22 @@ export function ResetPasswordModal() {
       <div className="modal">
         {done ? (
           <div style={{textAlign:'center', padding:'12px 0'}}>
-            <div style={{fontSize:48, marginBottom:16}}>✅</div>
-            <div className="modal-title">Password updated</div>
+            <CheckCircle2 size={48} strokeWidth={1.5} color="var(--success)" style={{marginBottom:16}} />
+            <div className="modal-title" style={{paddingRight:0}}>Password updated.</div>
             <div className="modal-sub" style={{marginBottom:0}}>You're logged in. See you Saturday.</div>
             <button className="btn btn-primary btn-full btn-lg" style={{marginTop:24}} onClick={() => setRecovering(false)}>Let's go</button>
           </div>
         ) : (
           <>
-            <div className="modal-title">Choose a new password</div>
+            <div className="modal-title">Choose a new password.</div>
             <div className="modal-sub">At least 8 characters.</div>
             <div className="form-group">
-              <label className="form-label">New password</label>
-              <input className="form-input" type="password" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} />
+              <label className="form-label" htmlFor="rp-pw">New password</label>
+              <input id="rp-pw" className="form-input" type="password" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} />
             </div>
             <div className="form-group" style={{marginBottom:24}}>
-              <label className="form-label">Confirm new password</label>
-              <input className="form-input" type="password" autoComplete="new-password" value={confirm} onChange={e => setConfirm(e.target.value)}
+              <label className="form-label" htmlFor="rp-pw2">Confirm new password</label>
+              <input id="rp-pw2" className="form-input" type="password" autoComplete="new-password" value={confirm} onChange={e => setConfirm(e.target.value)}
                 onKeyDown={e => e.key === 'Enter' && handleSave()} />
             </div>
             <button className="btn btn-primary btn-full btn-lg" onClick={handleSave} disabled={loading}>
