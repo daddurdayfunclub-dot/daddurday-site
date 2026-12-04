@@ -5,7 +5,7 @@
 // database enforces the same rule, so hiding the page is not the only lock.
 
 import { useState, useEffect, useCallback } from 'react'
-import { Link, Navigate } from 'react-router-dom'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
 import { ageOf } from '../lib/kids'
@@ -13,6 +13,10 @@ import { CATEGORY_LIST } from '../lib/categories'
 import { ROLES, ROLE_INFO, roleOf, isOwner, isAdminLevel, isChief, isStaff } from '../lib/roles'
 import RichEditor from '../components/RichEditor'
 import CoverPhotoInput from '../components/CoverPhotoInput'
+import CostField, { costFromEvent, costError } from '../components/CostField'
+import PlaceInput from '../components/PlaceInput'
+import MeetingSpotField from '../components/MeetingSpotField'
+import { priceText } from '../lib/events'
 import { looksLikeHtml, legacyTextToHtml, sectionsToHtml } from '../lib/richText'
 import { CategoryTile } from '../components/CategoryIcon'
 import { Lock, Plus } from 'lucide-react'
@@ -26,6 +30,7 @@ const TABS = [
   { id: 'tribes', label: 'Tribes', staff: true },
   { id: 'members', label: 'Members', staff: false },
   { id: 'stats', label: 'Stats', staff: false },
+  { id: 'reports', label: 'Reports', staff: true },
   { id: 'emails', label: 'Inbox & emails', staff: false },
   { id: 'settings', label: 'Settings', staff: false },
 ]
@@ -119,19 +124,34 @@ const pill = active => ({ background: active ? 'var(--brand-navy)' : 'transparen
 
 const EMPTY_EVENT = {
   title: '', category: 'Explore', event_date: '', location: '', address: '', description: '',
-  max_spots: '', age_min: 0, age_max: 18, image_emoji: '🏕️', is_active: true
+  max_spots: '', age_min: 0, age_max: 18, image_emoji: '🏕️', is_active: true, end_time: '', tribe_id: '', capacity_unit: 'families', venue: null, meet: { lat: null, lng: null, note: '' }, cost: { paid: false, amount: '', per: 'family' }
 }
 
 function EventEditor({ initial, onClose, onSaved }) {
+  const { member: me } = useAuth()
   const [form, setForm] = useState(initial.id
-    ? { ...initial, event_date: toLocalInput(initial.event_date), max_spots: initial.max_spots ?? '' }
+    ? { ...initial, event_date: toLocalInput(initial.event_date), max_spots: initial.max_spots ?? '', cost: costFromEvent(initial),
+        end_time: initial.end_date ? toLocalInput(initial.end_date).slice(11, 16) : '', tribe_id: initial.tribe_id || '',
+        venue: initial.lat != null ? { lat: initial.lat, lng: initial.lng } : null, venueFresh: false,
+        meet: { lat: initial.meet_lat ?? null, lng: initial.meet_lng ?? null, note: initial.meet_note || '' } }
     : EMPTY_EVENT)
+  const [tribes, setTribes] = useState([])
+  useEffect(() => {
+    supabase.from('tribes').select('id, name, status').order('name').then(({ data }) => {
+      setTribes(data || [])
+      setForm(f => f.tribe_id ? f : { ...f, tribe_id: me?.tribe_id || (data || []).find(t => t.status === 'live')?.id || '' })
+    })
+  }, [me?.tribe_id])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
 
   async function save() {
     if (!form.title || !form.event_date || !form.location) { setError('Title, date/time and location are required.'); return }
+    if (costError(form.cost)) { setError(costError(form.cost)); return }
+    if (!form.tribe_id) { setError('Pick a tribe so the event shows on that tribe\'s Events page.'); return }
+    const endDate = form.end_time ? new Date(`${form.event_date.slice(0, 10)}T${form.end_time}`) : null
+    if (endDate && endDate <= new Date(form.event_date)) { setError('End time needs to be after the start time.'); return }
     setSaving(true); setError('')
     const row = {
       title: form.title.trim(),
@@ -141,11 +161,21 @@ function EventEditor({ initial, onClose, onSaved }) {
       address: form.address?.trim() || null,
       description: form.description?.trim() || null,
       max_spots: form.max_spots === '' ? null : parseInt(form.max_spots, 10),
+      capacity_unit: form.capacity_unit === 'kids' ? 'kids' : 'families',
+      place_id: form.place_id || null,
+      meet_lat: form.meet?.lat ?? null, meet_lng: form.meet?.lng ?? null, meet_note: (form.meet?.note || '').trim().slice(0, 200) || null,
+      ...(form.venueFresh ? { lat: form.venue?.lat ?? null, lng: form.venue?.lng ?? null, coords_at: form.venue ? new Date().toISOString() : null } : {}),
+      ...(!form.venue ? { lat: null, lng: null, coords_at: null } : {}),
       age_min: parseInt(form.age_min, 10) || 0,
       age_max: parseInt(form.age_max, 10) || 18,
       image_emoji: form.image_emoji || '🏕️',
       cover_url: form.cover_url || null,
-      is_active: !!form.is_active
+      is_active: !!form.is_active,
+      tribe_id: form.tribe_id,
+      price: form.cost.paid ? priceText(form.cost.amount, form.cost.per) : 'Free',
+      price_amount: form.cost.paid ? Math.round(Number(form.cost.amount) * 100) / 100 : null,
+      price_per: form.cost.paid ? form.cost.per : null,
+      end_date: endDate ? endDate.toISOString() : null
     }
     const { error } = initial.id
       ? await supabase.from('events').update(row).eq('id', initial.id)
@@ -166,12 +196,38 @@ function EventEditor({ initial, onClose, onSaved }) {
           </select>
         </Field>
       </Row>
-      <Field label="Location name *" hint="Short name shown on the event card"><input className="form-input" value={form.location} onChange={e => set('location', e.target.value)} placeholder="Doheny State Beach" /></Field>
-      <Field label="Street address" hint="Used for the map and directions"><input className="form-input" value={form.address || ''} onChange={e => set('address', e.target.value)} placeholder="25300 Dana Point Harbor Dr, Dana Point, CA 92629" /></Field>
+      <Row>
+        <Field label="Ends at" hint="Optional, same day"><input className="form-input" type="time" value={form.end_time} onChange={e => set('end_time', e.target.value)} /></Field>
+        <Field label="Tribe *" hint="Where the event is listed">
+          <select className="form-select" value={form.tribe_id} onChange={e => set('tribe_id', e.target.value)}>
+            <option value="">Pick a tribe</option>
+            {tribes.map(t => <option key={t.id} value={t.id}>{t.name}{t.status !== 'live' ? ' (not live yet)' : ''}</option>)}
+          </select>
+        </Field>
+      </Row>
+      <CostField id="admin-cost" value={form.cost} onChange={v => set('cost', v)} />
+      <Field label="Location name *" hint="Short name shown on the event card. Start typing to pick a real place.">
+        <PlaceInput id="admin-loc" maxLength={120} value={form.location} placeholder="Doheny State Beach" onChange={v => set('location', v)}
+          onPick={p => setForm(f => ({ ...f, location: p.name.slice(0, 120), address: p.address, place_id: p.placeId, venue: p.lat != null ? { lat: p.lat, lng: p.lng } : null, venueFresh: true, meet: { lat: null, lng: null, note: f.meet?.note || '' } }))} />
+      </Field>
+      <Field label="Street address" hint={form.place_id ? '✓ Verified address. Used for the map and directions.' : 'Used for the map and directions'}>
+        <PlaceInput id="admin-addr" value={form.address || ''} placeholder="25300 Dana Point Harbor Dr, Dana Point, CA 92629"
+          onChange={v => setForm(f => ({ ...f, address: v, place_id: null, venue: null }))}
+          onPick={p => setForm(f => ({ ...f, address: p.address, place_id: p.placeId, location: f.location || p.name.slice(0, 120), venue: p.lat != null ? { lat: p.lat, lng: p.lng } : null, venueFresh: true }))} />
+      </Field>
+      <MeetingSpotField venue={form.venue} value={form.meet} onChange={v => set('meet', v)} />
       <CoverPhotoInput value={form.cover_url || ''} onChange={v => set('cover_url', v)} folder="events" />
       <Field label="Description"><textarea className="form-input" rows={5} value={form.description || ''} onChange={e => set('description', e.target.value)} placeholder="What we're doing, what to bring, where to meet" /></Field>
       <Row>
-        <Field label="Max spots" hint="Families. Blank = no limit"><input className="form-input" type="number" min="1" value={form.max_spots} onChange={e => set('max_spots', e.target.value)} /></Field>
+        <Field label="Limit" hint="Blank = no limit">
+          <div style={{ display: 'flex', gap: 6 }}>
+            <input className="form-input" type="number" min="1" style={{ flex: '0 0 84px' }} value={form.max_spots} onChange={e => set('max_spots', e.target.value)} aria-label="Limit" />
+            <select className="form-select" value={form.capacity_unit || 'families'} onChange={e => set('capacity_unit', e.target.value)} aria-label="Limit counts">
+              <option value="families">families</option>
+              <option value="kids">kids</option>
+            </select>
+          </div>
+        </Field>
         <Field label="Kids' ages from"><input className="form-input" type="number" min="0" max="18" value={form.age_min} onChange={e => set('age_min', e.target.value)} /></Field>
         <Field label="to"><input className="form-input" type="number" min="0" max="18" value={form.age_max} onChange={e => set('age_max', e.target.value)} /></Field>
       </Row>
@@ -346,7 +402,7 @@ function EventsAdmin({ toast }) {
               </div>
               <div style={{ fontSize: 12, color: 'var(--muted)' }}>{fmtDate(ev.event_date)} · {ev.location}</div>
               <div style={{ fontSize: 12, color: 'var(--green)', fontWeight: 600, marginTop: 2 }}>
-                {c.families} famil{c.families === 1 ? 'y' : 'ies'}{ev.max_spots ? ` of ${ev.max_spots}` : ''} · {c.kids} kid{c.kids !== 1 ? 's' : ''}
+                {c.families} famil{c.families === 1 ? 'y' : 'ies'}{ev.max_spots && ev.capacity_unit !== 'kids' ? ` of ${ev.max_spots}` : ''} · {c.kids} kid{c.kids !== 1 ? 's' : ''}{ev.max_spots && ev.capacity_unit === 'kids' ? ` of ${ev.max_spots}` : ''}
               </div>
             </div>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -763,7 +819,7 @@ function MemberHistory({ person, onClose }) {
     supabase.from('member_audit').select('*').eq('member_id', person.id).order('created_at', { ascending: false }).limit(500).then(({ data }) => setRows(data || []))
   }, [person.id])
   const LABEL = { joined: 'Joined', tribe_changed: 'Tribe changed', role_changed: 'Role changed', rsvp: 'RSVP', rsvp_cancelled: 'Cancelled RSVP', rsvp_removed_by_host: 'RSVP removed by host',
-    hosted_event: 'Hosted an event', waitlist_joined: 'Joined a waitlist', messaged_attendees: 'Messaged attendees', attended: 'Checked in at event', attendance_cleared: 'Check-in removed', event_approved: 'Event approved', event_declined: 'Event declined', event_pending: 'Event pending',
+    hosted_event: 'Hosted an event', waitlist_joined: 'Joined a waitlist', reported: 'Was reported', messages_reviewed: 'Messages reviewed (report)', suspended: 'Suspended', unsuspended: 'Unsuspended', blocked_member: 'Blocked a member', messaged_attendees: 'Messaged attendees', attended: 'Checked in at event', attendance_cleared: 'Check-in removed', event_approved: 'Event approved', event_declined: 'Event declined', event_pending: 'Event pending',
     move_requested: 'Asked to move', move_recommended: 'Move recommended', move_approved: 'Move approved', move_declined: 'Move declined' }
   const describe = r => {
     const d = r.detail || {}
@@ -799,7 +855,7 @@ function MembersAdmin({ toast }) {
   const [att, setAtt] = useState({})
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from('members').select('id, first_name, email, city, role, created_at, kids(id), tribe:tribes(name)').order('created_at', { ascending: false })
+    const { data } = await supabase.from('members').select('id, first_name, email, city, role, created_at, suspended_at, suspended_reason, kids(id), tribe:tribes(name)').order('created_at', { ascending: false })
     setRows(data || [])
     const { data: a } = await supabase.rpc('member_attendance')
     setAtt(Object.fromEntries((a || []).map(x => [x.member_id, x])))
@@ -814,6 +870,15 @@ function MembersAdmin({ toast }) {
 
   if (!rows) return <div className="loading-center"><div className="spinner"  /></div>
   const q = query.trim().toLowerCase()
+  async function suspend(r, on) {
+    let reason = null
+    if (on) {
+      reason = window.prompt(`Suspend ${r.first_name}? They won't be able to RSVP, host or message, and their upcoming RSVPs are removed.\n\nReason (only organizers see this):`)
+      if (reason === null) return
+    }
+    const { error } = await supabase.rpc('set_suspension', { target: r.id, p_suspend: on, p_reason: reason })
+    if (error) toast(error.message, 'error'); else { toast(on ? `${r.first_name} is suspended` : `${r.first_name} is active again`); load() }
+  }
   const list = q ? rows.filter(r => [r.first_name, r.email, r.city, r.role].some(v => (v || '').toLowerCase().includes(q))) : rows
   const counts = rows.reduce((m, r) => ({ ...m, [r.role]: (m[r.role] || 0) + 1 }), {})
 
@@ -827,7 +892,7 @@ function MembersAdmin({ toast }) {
       {list.map(r => (
         <div key={r.id} style={{ ...card, display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
           <div style={{ flex: 1, minWidth: 220 }}>
-            <div style={{ fontWeight: 600, color: 'var(--navy)' }}><Link to={`/members/${r.id}`} style={{ color: 'inherit' }}>{r.first_name}</Link>{r.id === me.id ? ' (you)' : ''}</div>
+            <div style={{ fontWeight: 600, color: 'var(--navy)' }}><Link to={`/members/${r.id}`} style={{ color: 'inherit' }}>{r.first_name}</Link>{r.id === me.id ? ' (you)' : ''}{r.suspended_at && <span className="badge badge-red" style={{ marginLeft: 8 }} title={r.suspended_reason || ''}>Suspended</span>}</div>
             <div style={{ fontSize: 12, color: 'var(--muted)' }}>{r.tribe?.name || 'No tribe'} · {r.email} · {r.city} · {r.kids?.length || 0} kid{(r.kids?.length || 0) === 1 ? '' : 's'} · joined {fmtDate(r.created_at, false)}</div>
             {att[r.id] && (Number(att[r.id].attended) > 0 || Number(att[r.id].no_shows) > 0) && (
               <div style={{ fontSize: 12, marginTop: 4, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -837,6 +902,9 @@ function MembersAdmin({ toast }) {
             )}
           </div>
           <button className="btn btn-secondary btn-sm" onClick={() => setHistory(r)}>History</button>
+          {isAdminLevel(me) && r.role !== 'owner' && r.id !== me.id && (r.suspended_at
+            ? <button className="btn btn-secondary btn-sm" onClick={() => suspend(r, false)}>Unsuspend</button>
+            : <button className="btn btn-sm" style={{ border: '1px solid var(--error)', color: 'var(--error)', background: 'transparent' }} onClick={() => suspend(r, true)}>Suspend</button>)}
           {isOwner(me) ? (
             <select className="form-select" style={{ width: 150 }} value={r.role} aria-label={`Role for ${r.first_name}`}
               onChange={e => setPending({ id: r.id, name: r.first_name, role: e.target.value, from: r.role })}>
@@ -865,17 +933,117 @@ function MembersAdmin({ toast }) {
 // ---------- Stats ----------
 
 const EMAIL_LABEL = {
-  rsvp_confirmed: 'RSVP confirmation', noshow_member: 'We missed you', noshow_alert: 'No-show alert', waitlist_promoted: 'Moved up from waitlist', weekly_digest: 'Weekly digest', event_reminder: 'Day-before reminder', rsvp_cancelled: 'RSVP cancelled', rsvp_removed: 'RSVP removed by host',
+  rsvp_confirmed: 'RSVP confirmation', new_message: 'New message', report_new: 'Report alert', noshow_member: 'We missed you', noshow_alert: 'No-show alert', waitlist_promoted: 'Moved up from waitlist', weekly_digest: 'Weekly digest', event_reminder: 'Day-before reminder', rsvp_cancelled: 'RSVP cancelled', rsvp_removed: 'RSVP removed by host',
   host_rsvp: 'New RSVP (to host)', host_cancel: 'Cancellation (to host)', host_message: 'Host message', event_changed: 'Event changed',
   event_cancelled: 'Event cancelled', event_pending: 'Event to review', event_approved: 'Event approved', event_declined: 'Event declined',
   welcome: 'Welcome', new_member: 'New member alert', tribe_changed: 'Tribe changed', move_request: 'Move request', move_declined: 'Move declined', contact: 'Contact form'
+}
+
+const REPORT_LABEL = { safety: 'Safety concern', harassment: 'Harassment', inappropriate: 'Inappropriate', spam: 'Spam or fake', photo: 'Photo takedown', other: 'Other' }
+
+function ReportsAdmin({ toast }) {
+  const { member: me } = useAuth()
+  const [rows, setRows] = useState(null)
+  const [show, setShow] = useState('open')
+  const [notes, setNotes] = useState({})
+  const [thread, setThread] = useState(null)
+  async function readThread(r) {
+    const { data, error } = await supabase.rpc('report_thread', { p_report: r.id })
+    if (error) toast(error.message, 'error'); else setThread({ report: r, msgs: data || [] })
+  }
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.from('reports')
+      .select('*, member:members!reports_member_id_fkey(id, first_name, suspended_at), event:events(id, title, is_active), reporter:members!reports_reporter_id_fkey(id, first_name)')
+      .order('created_at', { ascending: false }).limit(200)
+    if (error) toast(error.message, 'error')
+    setRows(data || [])
+  }, [toast])
+  useEffect(() => { load() }, [load])
+
+  async function close(r, status) {
+    const { error } = await supabase.from('reports').update({ status, resolution: (notes[r.id] || '').trim().slice(0, 1000) || null, resolved_by: me.id, resolved_at: new Date().toISOString() }).eq('id', r.id)
+    if (error) toast(error.message, 'error'); else { toast(status === 'resolved' ? 'Marked resolved' : 'Dismissed'); load() }
+  }
+  async function suspend(r) {
+    const reason = window.prompt(`Suspend ${r.member.first_name}? They won't be able to RSVP, host or message, and their upcoming RSVPs are removed.\n\nReason (only organizers see this):`, REPORT_LABEL[r.category])
+    if (reason === null) return
+    const { error } = await supabase.rpc('set_suspension', { target: r.member.id, p_suspend: true, p_reason: reason })
+    if (error) toast(error.message, 'error'); else { toast(`${r.member.first_name} is suspended`); load() }
+  }
+  async function hideEvent(r) {
+    const { error } = await supabase.from('events').update({ is_active: false }).eq('id', r.event.id)
+    if (error) toast(error.message, 'error'); else { toast('Event hidden'); load() }
+  }
+
+  if (rows === null) return <div className="loading-center"><div className="spinner" /></div>
+  const open = rows.filter(r => r.status === 'open')
+  const list = show === 'open' ? open : rows.filter(r => r.status !== 'open')
+  return (
+    <div>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
+        <button className="btn btn-sm" style={pill(show === 'open')} onClick={() => setShow('open')}>Open ({open.length})</button>
+        <button className="btn btn-sm" style={pill(show === 'closed')} onClick={() => setShow('closed')}>Closed</button>
+      </div>
+      {thread && (
+        <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setThread(null)}>
+          <div className="modal" role="dialog" aria-modal="true" style={{ maxWidth: 560 }}>
+            <button className="modal-close" onClick={() => setThread(null)} aria-label="Close">×</button>
+            <div className="modal-title">Messages: {thread.report.reporter?.first_name} and {thread.report.member?.first_name}</div>
+            <div className="modal-sub">Shown because of this report. Viewing is recorded in {thread.report.member?.first_name}'s history.</div>
+            {thread.msgs.length === 0 ? <p style={{ color: 'var(--muted)' }}>They haven't messaged each other.</p>
+              : <div style={{ maxHeight: '55vh', overflowY: 'auto' }}>{thread.msgs.map((m, i) => (
+                <div key={i} style={{ padding: '8px 0', borderBottom: '1px solid var(--border)' }}>
+                  <div style={{ fontSize: 12, color: 'var(--muted)' }}><strong style={{ color: 'var(--navy)' }}>{m.sender_name}</strong> · {fmtDate(m.created_at)}</div>
+                  <div style={{ fontSize: 15, whiteSpace: 'pre-wrap' }}>{m.body}</div>
+                </div>))}</div>}
+          </div>
+        </div>
+      )}
+      {list.length === 0 ? <div style={{ ...card, color: 'var(--muted)' }}>{show === 'open' ? 'No open reports. Good.' : 'Nothing closed yet.'}</div>
+        : list.map(r => (
+          <div key={r.id} style={{ ...card, borderLeft: `4px solid ${r.category === 'safety' ? 'var(--error)' : 'var(--brand-orange)'}` }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+              <div>
+                <span className={`badge ${r.category === 'safety' ? 'badge-red' : 'badge-amber'}`}>{REPORT_LABEL[r.category]}</span>
+                <span style={{ marginLeft: 8, fontWeight: 700 }}>
+                  {r.member ? <Link to={`/members/${r.member.id}`} style={{ color: 'inherit' }}>{r.member.first_name}</Link> : null}
+                  {r.member && r.event ? ' at ' : ''}
+                  {r.event ? <Link to={`/events/${r.event.id}`} style={{ color: 'inherit' }}>{r.event.title}</Link> : null}
+                </span>
+                {r.member?.suspended_at && <span className="badge badge-red" style={{ marginLeft: 8 }}>Suspended</span>}
+                {r.event && !r.event.is_active && <span className="badge" style={{ marginLeft: 8 }}>Event hidden</span>}
+              </div>
+              <div style={{ fontSize: 13, color: 'var(--muted)' }}>{r.auto ? 'From the automatic filter' : `From ${r.reporter?.first_name || 'a member'}`} · {fmtDate(r.created_at)}</div>
+            </div>
+            {r.details && <p style={{ fontSize: 15, marginTop: 8, whiteSpace: 'pre-line' }}>{r.details}</p>}
+            {r.photo_id && r.event && <p style={{ fontSize: 14, marginTop: 4 }}>The photo was hidden automatically. <Link to={`/events/${r.event.id}#photos`} style={{ color: 'var(--accent-text)', fontWeight: 600 }}>Review it in the album</Link> (hidden photos are marked), then delete it or put it back.</p>}
+            {r.status === 'open' ? (
+              <div style={{ marginTop: 12 }}>
+                <input className="form-input" placeholder="What you did (optional, only organizers see this)" maxLength={1000} value={notes[r.id] || ''} onChange={e => setNotes(n => ({ ...n, [r.id]: e.target.value }))} style={{ marginBottom: 8 }} />
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button className="btn btn-primary btn-sm" onClick={() => close(r, 'resolved')}>Mark resolved</button>
+                  <button className="btn btn-secondary btn-sm" onClick={() => close(r, 'dismissed')}>Dismiss</button>
+                  {isAdminLevel(me) && r.member && !r.member.suspended_at && <button className="btn btn-sm" style={{ border: '1px solid var(--error)', color: 'var(--error)', background: 'transparent' }} onClick={() => suspend(r)}>Suspend {r.member.first_name}</button>}
+                  {isAdminLevel(me) && r.member && r.reporter && <button className="btn btn-secondary btn-sm" onClick={() => readThread(r)}>Read their messages</button>}
+                  {isAdminLevel(me) && r.event?.is_active && <button className="btn btn-sm" style={{ border: '1px solid var(--error)', color: 'var(--error)', background: 'transparent' }} onClick={() => hideEvent(r)}>Hide event</button>}
+                </div>
+              </div>
+            ) : (
+              <p style={{ fontSize: 14, color: 'var(--muted)', marginTop: 8 }}>{r.status === 'resolved' ? 'Resolved' : 'Dismissed'} {fmtDate(r.resolved_at)}{r.resolution ? `: ${r.resolution}` : ''}</p>
+            )}
+          </div>
+        ))}
+    </div>
+  )
 }
 
 const SETTINGS = [
   ['noshow_member_email', 'Email members who miss an event',
     'The morning after an event, a friendly "We missed you" email goes to anyone who RSVP\'d but wasn\'t checked in. Only sent when the host used check-in at that event.'],
   ['noshow_chief_alert', 'Alert organizers about repeat no-shows',
-    'When a member misses 2 events within 90 days, their tribe\'s chief and the admins get a private heads-up email. The member doesn\'t see it.']
+    'When a member misses 2 events within 90 days, their tribe\'s chief and the admins get a private heads-up email. The member doesn\'t see it.'],
+  ['filter_swearing', 'Block swear words in messages',
+    'Sexual language and slurs are always blocked in direct messages, host messages and photo captions, and organizers get a report. Turn this on to also block everyday swearing (the F-word and similar). The sender just sees a note to edit the message; no report is made.']
 ]
 
 function SettingsAdmin({ toast }) {
@@ -1159,7 +1327,8 @@ function StatsAdmin() {
 
 export default function Admin() {
   const { user, member, loading } = useAuth()
-  const [tab, setTab] = useState('events')
+  const [params] = useSearchParams()
+  const [tab, setTab] = useState(params.get('tab') || 'events')
   const [toastMsg, setToastMsg] = useState(null)
   const toast = (msg, kind = 'success') => { setToastMsg({ msg, kind }); setTimeout(() => setToastMsg(null), 3000) }
 
@@ -1196,6 +1365,7 @@ export default function Admin() {
         {tab === 'stats' && isAdminLevel(member) && <StatsAdmin />}
         {tab === 'emails' && isAdminLevel(member) && <EmailsAdmin />}
         {tab === 'settings' && isAdminLevel(member) && <SettingsAdmin toast={toast} />}
+        {tab === 'reports' && <ReportsAdmin toast={toast} />}
       </div></div>
       {toastMsg && <div className={`toast ${toastMsg.kind}`}>{toastMsg.msg}</div>}
     </div>

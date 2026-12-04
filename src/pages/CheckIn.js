@@ -1,10 +1,10 @@
 // Check-in screen for hosts, admins and the tribe's chief. Big rows: tap a dad to mark him here.
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, Check, Search } from 'lucide-react'
+import { ArrowLeft, Check, Search, DollarSign } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
-import { fmt, timeRange } from '../lib/events'
+import { fmt, timeRange, isPaidEvent, amountOwed, money } from '../lib/events'
 
 export default function CheckIn() {
   const { id } = useParams()
@@ -15,7 +15,7 @@ export default function CheckIn() {
   const [q, setQ] = useState('')
 
   const load = useCallback(async () => {
-    const { data: e } = await supabase.from('events').select('id, title, event_date, end_date, location').eq('id', id).maybeSingle()
+    const { data: e } = await supabase.from('events').select('id, title, event_date, end_date, location, price, price_amount, price_per').eq('id', id).maybeSingle()
     setEv(e)
     const { data, error } = await supabase.rpc('checkin_list', { p_event: id })
     if (error) { setError(error.message); setRows([]) } else setRows(data || [])
@@ -30,6 +30,13 @@ export default function CheckIn() {
     if (error) { setError(error.message); setRows(list => list.map(x => x.rsvp_id === r.rsvp_id ? r : x)) } else setError('')
   }
 
+  async function togglePaid(r) {
+    const paid = !r.paid_at
+    setRows(list => list.map(x => x.rsvp_id === r.rsvp_id ? { ...x, paid_at: paid ? new Date().toISOString() : null } : x))
+    const { error } = await supabase.rpc('set_paid', { p_rsvp: r.rsvp_id, p_paid: paid })
+    if (error) { setError(error.message); setRows(list => list.map(x => x.rsvp_id === r.rsvp_id ? r : x)) } else setError('')
+  }
+
   if (loading || (user && rows === null)) return <div className="loading-center"><div className="spinner" /></div>
   if (!user) return <div className="section"><div className="section-inner"><h1 className="section-title">Log in to check families in.</h1></div></div>
 
@@ -38,6 +45,11 @@ export default function CheckIn() {
   const notYet = Date.now() < start - 2 * 3600e3
   const closed = Date.now() > end + 3 * 86400e3
   const here = rows.filter(r => r.checked_in_at).length
+  const paidEvent = isPaidEvent(ev)
+  const owed = r => amountOwed(ev, r)
+  const totalDue = rows.reduce((t, r) => t + (owed(r) || 0), 0), totalPaid = rows.filter(r => r.paid_at).reduce((t, r) => t + (owed(r) || 0), 0)
+  const paidCount = rows.filter(r => r.paid_at).length
+  const payClosed = Date.now() > end + 30 * 86400e3
   const shown = q.trim() ? rows.filter(r => r.member_name.toLowerCase().includes(q.trim().toLowerCase())) : rows
 
   return (
@@ -56,9 +68,11 @@ export default function CheckIn() {
               <div className="display" style={{ fontSize: 40, lineHeight: 1 }}>{here} <span style={{ color: 'var(--brand-orange)' }}>of {rows.length}</span></div>
               <div style={{ fontWeight: 700 }}>families here</div>
             </div>
+            {paidEvent && <div style={{ marginTop: 6, fontWeight: 600, fontSize: 15 }}>{paidCount} of {rows.length} paid{totalDue ? ` · ${money(totalPaid)} of ${money(totalDue)} collected` : ` · ${ev.price}`}</div>}
             <div style={{ height: 6, background: 'rgba(246,241,232,.2)', marginTop: 12 }}><div style={{ height: '100%', width: `${rows.length ? 100 * here / rows.length : 0}%`, background: 'var(--brand-orange)', transition: 'width .3s' }} /></div>
           </div>
-          {notYet && <p style={{ marginTop: 16, padding: 14, background: 'var(--surface-muted)', fontWeight: 600 }}>Check-in opens 2 hours before the start. You can see the list now.</p>}
+          {notYet && <p style={{ marginTop: 16, padding: 14, background: 'var(--surface-muted)', fontWeight: 600 }}>Check-in opens 2 hours before the start. You can see the list now{paidEvent ? ' and mark who has paid' : ''}.</p>}
+          {paidEvent && <p style={{ marginTop: 16, fontSize: 14, color: 'var(--brand-slate)' }}>This event costs {ev.price}. Collect the amount shown on each row in cash or Venmo, then tap <strong>Paid</strong>. It's just a checklist for you; nothing is charged through the site.</p>}
           {closed && <p style={{ marginTop: 16, padding: 14, background: 'var(--surface-muted)', fontWeight: 600 }}>Check-in closed 3 days after the event.</p>}
 
           {rows.length > 8 && (
@@ -72,6 +86,24 @@ export default function CheckIn() {
             <ul style={{ listStyle: 'none', padding: 0, margin: '16px 0 0' }}>
               {shown.map(r => {
                 const on = !!r.checked_in_at
+                const kidsLine = <span style={{ display: 'block', fontSize: 14, color: 'var(--brand-slate)', marginTop: 2 }}>
+                  {r.kids || (r.kid_count ? `${r.kid_count} kid${r.kid_count > 1 ? 's' : ''}` : 'No kids listed')}{r.adult_count > 1 ? ` · ${r.adult_count} adults` : ''}
+                </span>
+                if (paidEvent) return (
+                  <li key={r.rsvp_id} className="checkin-row checkin-row-paid" style={{ borderColor: on ? 'var(--success)' : 'var(--border-subtle)', background: on ? 'var(--green-bg)' : 'var(--surface-white)' }}>
+                    <span style={{ flex: 1, minWidth: 140 }}>
+                      <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontWeight: 700, fontSize: 18 }}>{r.member_name}{owed(r) !== null && <span style={{ color: r.paid_at ? 'var(--success)' : 'var(--accent-text)' }}>{r.paid_at ? 'Paid ' : 'Owes '}{money(owed(r))}</span>}</span>{kidsLine}
+                    </span>
+                    <span style={{ display: 'flex', gap: 8 }}>
+                      <button className={`checkin-mark ${r.paid_at ? 'paid' : ''}`} aria-pressed={!!r.paid_at} disabled={payClosed} onClick={() => togglePaid(r)}>
+                        {r.paid_at ? <><Check size={18} strokeWidth={3} /> Paid</> : <><DollarSign size={16} strokeWidth={2.5} /> Paid?</>}
+                      </button>
+                      <button className={`checkin-mark ${on ? 'on' : ''}`} aria-pressed={on} disabled={notYet || closed} onClick={() => toggle(r)}>
+                        {on ? <><Check size={18} strokeWidth={3} /> Here</> : 'Here?'}
+                      </button>
+                    </span>
+                  </li>
+                )
                 return (
                   <li key={r.rsvp_id}>
                     <button className="checkin-row" aria-pressed={on} disabled={notYet || closed} onClick={() => toggle(r)}
@@ -89,7 +121,7 @@ export default function CheckIn() {
               })}
             </ul>
           )}
-          <p style={{ marginTop: 20, fontSize: 14, color: 'var(--brand-slate)' }}>Tapped the wrong dad? Tap again to undo. Check-in stays open for 3 days after the event.</p>
+          <p style={{ marginTop: 20, fontSize: 14, color: 'var(--brand-slate)' }}>Tapped the wrong dad? Tap again to undo. Check-in stays open for 3 days after the event{paidEvent ? ', and you can mark payments for 30 days' : ''}.</p>
         </>}
       </div>
     </div>

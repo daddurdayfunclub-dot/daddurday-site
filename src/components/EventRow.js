@@ -5,8 +5,9 @@ import { ArrowRight } from 'lucide-react'
 import { CategoryTile } from './CategoryIcon'
 import { fmt, ageRange } from '../lib/events'
 
-export default function EventRow({ ev, going }) {
-  const status = ev.isFull ? 'Full' : (ev.spotsLeft !== null && ev.spotsLeft <= 3 ? `${ev.spotsLeft} left` : null)
+export default function EventRow({ ev, going, badges = [] }) {
+  const past = new Date(ev.end_date || ev.event_date) < new Date()
+  const status = past ? null : ev.isFull ? 'Full' : (ev.spotsLeft !== null && ev.spotsLeft <= 3 ? `${ev.spotsLeft} ${ev.capacity_unit === 'kids' ? 'kid spot' + (ev.spotsLeft === 1 ? '' : 's') + ' ' : ''}left` : null)
   return (
     <Link to={`/events/${ev.id}`} className="event-row">
       <div className="event-row-date" aria-hidden="true">
@@ -21,7 +22,8 @@ export default function EventRow({ ev, going }) {
         <div className="event-row-meta">
           {ev.location}
           <span className="event-row-price-inline"> · {ev.price || 'Free'}</span>
-          {going && <span className="badge badge-green" style={{ marginLeft: 8 }}>You're going</span>}
+          {going && !past && <span className="badge badge-green" style={{ marginLeft: 8 }}>You're going</span>}
+          {badges.map(b => <span key={b.label} className={`badge ${b.tone ? `badge-${b.tone}` : ''}`} style={{ marginLeft: 8 }}>{b.label}</span>)}
           {status && <span className={`badge ${ev.isFull ? 'badge-red' : 'badge-amber'}`} style={{ marginLeft: 8 }}>{status}</span>}
         </div>
       </div>

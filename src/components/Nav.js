@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom'
-import { Menu, X } from 'lucide-react'
+import { Menu, X, MessageCircle } from 'lucide-react'
+import { useUnreadCount } from '../lib/messages'
 import { useAuth } from '../lib/AuthContext'
 import { isStaff } from '../lib/roles'
 import logo from '../brand/horizontal-primary.svg'
@@ -30,6 +31,7 @@ export default function Nav({ onSignupClick, onLoginClick }) {
     navigate('/')
   }
   const firstName = (member?.first_name || '').split(' ')[0]
+  const unread = useUnreadCount(user)
 
   return (
     <>
@@ -46,6 +48,9 @@ export default function Nav({ onSignupClick, onLoginClick }) {
             {user ? (
               <>
                 {isStaff(member) && <Link to="/admin" className="nav-login nav-hide-mobile">Admin</Link>}
+                <Link to="/messages" className="nav-dm" aria-label={unread ? `Messages, ${unread} unread` : 'Messages'}>
+                  <MessageCircle size={22} strokeWidth={2} />{unread > 0 && <span className="dm-badge">{unread > 9 ? '9+' : unread}</span>}
+                </Link>
                 <Link to="/dashboard" className="btn btn-secondary btn-sm">{firstName ? `Hi, ${firstName}` : 'My dashboard'}</Link>
                 <button onClick={handleSignOut} className="nav-login nav-hide-mobile">Sign out</button>
               </>
@@ -70,6 +75,7 @@ export default function Nav({ onSignupClick, onLoginClick }) {
           {user ? (
             <>
               <Link to="/dashboard">My dashboard</Link>
+              <Link to="/messages">Messages{unread > 0 ? ` (${unread})` : ''}</Link>
               {isStaff(member) && <Link to="/admin">Admin</Link>}
               <button onClick={handleSignOut}>Sign out</button>
             </>

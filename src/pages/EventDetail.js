@@ -1,13 +1,17 @@
 import { useEffect, useState, useCallback } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, CalendarDays, MapPin, Users, Clock, Calendar, Share2, Flag, ShieldCheck, Check } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CalendarDays, MapPin, Users, Clock, Calendar, Share2, Flag, ShieldCheck, Check, Camera, Navigation } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
 import { track } from '../lib/track'
-import { decorate, fmt, timeRange, ageRange, duration, downloadIcs, shareEvent, LIVE_TRIBE } from '../lib/events'
+import { decorate, fmt, timeRange, ageRange, duration, downloadIcs, shareEvent, LIVE_TRIBE, isPaidEvent, spotsLabel } from '../lib/events'
 import CategoryIcon from '../components/CategoryIcon'
 import RSVPModal from '../components/RSVPModal'
 import MessageAttendees from '../components/MessageAttendees'
+import ReportModal from '../components/ReportModal'
+import EventAlbum from '../components/EventAlbum'
+import { EventMap } from '../components/Maps'
+import { placesEnabled, ensureCoords } from '../lib/places'
 import { isAdminLevel, isChief } from '../lib/roles'
 import { ageOf } from '../lib/kids'
 
@@ -38,6 +42,7 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
   const [showWait, setShowWait] = useState(false)
   const [going, setGoing] = useState([])          // signed-in members see who's going
   const [sheet, setSheet] = useState(null)        // check-in counts for host / admins / chief
+  const [reporting, setReporting] = useState(false)
   const [showRsvp, setShowRsvp] = useState(false)
   const [showMap, setShowMap] = useState(false)
   const [confirmCancel, setConfirmCancel] = useState(false)
@@ -68,7 +73,7 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
   useEffect(() => {
     if (!canSeeAttendees) { setAttendees(null); return }
     (async () => {
-      const { data } = await supabase.from('rsvps').select('id, adult_count, kid_count, kid_ids, checked_in_at, members(first_name, email)').eq('event_id', id)
+      const { data } = await supabase.from('rsvps').select('id, adult_count, kid_count, kid_ids, checked_in_at, paid_at, members(first_name, email)').eq('event_id', id)
       const ids = (data || []).flatMap(r => r.kid_ids || [])
       const { data: kids } = ids.length ? await supabase.from('kids').select('id, name, birth_year, birth_month, age').in('id', ids) : { data: [] }
       const byId = Object.fromEntries((kids || []).map(k => [k.id, k]))
@@ -93,6 +98,13 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
     supabase.rpc('event_going', { p_event: id }).then(({ data }) => setGoing(data || []))
   }, [user, id, ev?.families])
   useEffect(() => { if (ev) document.title = `${ev.title} | Daddurday Fun Club` }, [ev])
+  // Venue position for the map (fills in or refreshes it, and saves it for everyone)
+  const [pos, setPos] = useState(null)
+  useEffect(() => {
+    if (!ev || !placesEnabled) return
+    ensureCoords([ev], { save: user ? (eid, c) => supabase.rpc('set_event_coords', { p_event: eid, p_lat: c.lat, p_lng: c.lng }) : null, max: 1 })
+      .then(found => found[ev.id] && setPos(found[ev.id]))
+  }, [ev?.id, ev?.coords_at, user]) // eslint-disable-line
 
   const flash = msg => { setToast(msg); setTimeout(() => setToast(''), 3000) }
   async function cancel() {
@@ -120,8 +132,17 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
 
   const startMs = new Date(ev.event_date).getTime(), endMs = new Date(ev.end_date || ev.event_date).getTime()
   const checkInOpen = Date.now() >= startMs - 2 * 3600e3 && Date.now() <= endMs + 3 * 86400e3
-  const pct = ev.max_spots ? Math.min(100, Math.round(100 * ev.families / ev.max_spots)) : 0
-  const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([ev.location, ev.address].filter(Boolean).join(', '))}`
+  const pct = ev.max_spots ? Math.min(100, Math.round(100 * ev.used / ev.max_spots)) : 0
+  const mapEv = pos ? { ...ev, ...pos } : ev
+  // Directions go to the meeting spot when the host dropped one, otherwise the venue
+  const dest = ev.meet_lat != null ? { lat: ev.meet_lat, lng: ev.meet_lng } : mapEv.lat != null ? { lat: mapEv.lat, lng: mapEv.lng } : null
+  const placeQ = [ev.location, ev.address].filter(Boolean).join(', ')
+  const mapsUrl = dest
+    ? `https://www.google.com/maps/dir/?api=1&destination=${dest.lat},${dest.lng}${ev.meet_lat == null && ev.place_id ? `&destination_place_id=${encodeURIComponent(ev.place_id)}` : ''}`
+    : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(placeQ)}${ev.place_id ? `&query_place_id=${encodeURIComponent(ev.place_id)}` : ''}`
+  const appleUrl = dest
+    ? `https://maps.apple.com/?daddr=${dest.lat},${dest.lng}&q=${encodeURIComponent(ev.meet_lat != null ? `Meet here: ${ev.location}` : ev.location)}`
+    : `https://maps.apple.com/?daddr=${encodeURIComponent(placeQ)}`
   const mapEmbed = `https://www.google.com/maps?q=${encodeURIComponent([ev.location, ev.address].filter(Boolean).join(', '))}&output=embed`
 
   const primary = ev.approval_status !== 'approved'
@@ -203,6 +224,8 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
             <Fact icon={Clock} title={duration(ev) || (ev.price || 'Free')} sub={duration(ev) ? (ev.price || 'Free') : null} />
           </div>
 
+          {user && ev.approval_status === 'approved' && Date.now() >= startMs - 30 * 60e3 && <EventAlbum ev={ev} />}
+
           {series.length > 1 && (
             <section className="event-section">
               <h2>Repeats {({ weekly: 'every week', biweekly: 'every 2 weeks', monthly: 'every month' })[ev.repeat_rule] || 'regularly'}</h2>
@@ -236,9 +259,37 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
             </section>
           )}
 
+          {user && ev.approval_status === 'approved' && Date.now() < startMs - 30 * 60e3 && (myRsvp || canCheckIn) && (
+            <section className="event-section">
+              <h2>Photos</h2>
+              <div className="album-note" style={{ marginBottom: 0 }}>
+                <Camera size={18} strokeWidth={1.75} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
+                <div>The photo album opens on this page when the event starts. Everyone who's going can add photos from their phone, up to 30 days after. Albums are private to the families who went, the tribe and organizers.</div>
+              </div>
+            </section>
+          )}
+
           <section className="event-section">
             <h2>Where we'll meet</h2>
-            {showMap ? (
+            {placesEnabled && mapEv.lat != null ? (
+              <>
+                <EventMap ev={mapEv} />
+                <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', marginTop: 12 }}>
+                  <MapPin size={20} strokeWidth={1.75} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
+                  <div><div style={{ fontWeight: 700 }}>{ev.location}</div>{ev.address && <div style={{ fontSize: 14, color: 'var(--brand-slate)' }}>{ev.address}</div>}</div>
+                </div>
+                {ev.meet_lat != null && (
+                  <div className="album-note" style={{ marginTop: 12, marginBottom: 0 }}>
+                    <Navigation size={18} strokeWidth={1.75} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
+                    <div><strong>Meeting spot</strong> (the dark pin){ev.meet_note ? `: ${ev.meet_note}` : '. Directions take you right there.'}</div>
+                  </div>
+                )}
+                <div className="directions">
+                  <a className="btn btn-primary btn-sm" href={mapsUrl} target="_blank" rel="noopener noreferrer">Directions · Google Maps</a>
+                  <a className="btn btn-secondary btn-sm" href={appleUrl} target="_blank" rel="noopener noreferrer">Apple Maps</a>
+                </div>
+              </>
+            ) : showMap ? (
               <iframe title={`Map of ${ev.location}`} src={mapEmbed} style={{ width: '100%', height: 320, border: 0, display: 'block', borderRadius: 'var(--radius)' }} loading="lazy" referrerPolicy="no-referrer-when-downgrade" />
             ) : (
               <div style={{ background: 'var(--surface-muted)', padding: '32px 20px', textAlign: 'center', borderRadius: 'var(--radius)' }}>
@@ -248,6 +299,7 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
                 <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginTop: 16, flexWrap: 'wrap' }}>
                   <button className="btn btn-secondary btn-sm" onClick={() => setShowMap(true)}>Show map</button>
                   <a className="btn btn-secondary btn-sm" href={mapsUrl} target="_blank" rel="noopener noreferrer">Directions</a>
+                  <a className="btn btn-secondary btn-sm" href={appleUrl} target="_blank" rel="noopener noreferrer">Apple Maps</a>
                 </div>
               </div>
             )}
@@ -258,10 +310,10 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
           <div className="eyebrow">Your Saturday plan</div>
           <div className="display" style={{ fontSize: 44, lineHeight: 1.05, margin: '6px 0 16px' }}>{myRsvp ? "You're in." : 'You in?'}</div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 15 }}>
-            <strong>{ev.isFull ? 'Full' : ev.spotsLeft !== null ? `${ev.spotsLeft} spot${ev.spotsLeft === 1 ? '' : 's'} left` : 'Open'}</strong>
+            <strong>{ev.isFull ? 'Full' : ev.spotsLeft !== null ? spotsLabel(ev) : 'Open'}</strong>
             <span>{ev.price || 'Free'}</span>
           </div>
-          {ev.max_spots ? <div className="progress" role="img" aria-label={`${ev.families} of ${ev.max_spots} spots taken`}><div style={{ width: `${pct}%` }} /></div> : <div style={{ height: 20 }} />}
+          {ev.max_spots ? <div className="progress" role="img" aria-label={`${ev.used} of ${ev.max_spots} ${ev.capacity_unit === 'kids' ? 'kid ' : ''}spots taken`}><div style={{ width: `${pct}%` }} /></div> : <div style={{ height: 20 }} />}
           {primary}
           {myRsvp && !ev.isPast && (
             <button className="link-btn" onClick={() => (confirmCancel ? cancel() : setConfirmCancel(true))} style={{ minHeight: 44, marginTop: 4, color: confirmCancel ? 'var(--error)' : undefined }}>
@@ -305,8 +357,9 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
                   <div key={a.id} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '10px 0', borderBottom: '1px solid var(--border-subtle)', fontSize: 14 }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontWeight: 700 }}>{a.members?.first_name || 'Member'}</div>
-                      <div style={{ color: 'var(--brand-slate)' }}>{a.adult_count || 1} adult{(a.adult_count || 1) > 1 ? 's' : ''}{a.kids.length ? ` · ${a.kids.map(k => `${k.name || 'Kid'} (${ageOf(k) ?? '?'})`).join(', ')}` : a.kid_count ? ` · ${a.kid_count} kid${a.kid_count > 1 ? 's' : ''}` : ''}</div>
+                      <div style={{ color: 'var(--brand-slate)' }}>{a.adult_count || 1} adult{(a.adult_count || 1) > 1 ? 's' : ''}{a.kids.length ? ` · ${a.kids.map(k => { const g = ageOf(k); return `${k.name || 'Kid'} (${g ?? '?'}${g != null && (g < (ev.age_min ?? 0) || g > (ev.age_max ?? 99)) ? ', outside ages' : ''})` }).join(', ')}` : a.kid_count ? ` · ${a.kid_count} kid${a.kid_count > 1 ? 's' : ''}` : ''}</div>
                     </div>
+                    {isPaidEvent(ev) && a.paid_at ? <span className="badge">Paid</span> : null}
                     {a.checked_in_at ? <span className="badge badge-green">Here</span> : null}
                   </div>
                   ))}
@@ -315,10 +368,9 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
               {attendees.length > 0 && <button className="link-btn" style={{ minHeight: 44 }} onClick={async () => { try { await navigator.clipboard.writeText(attendees.map(a => a.members?.email).filter(Boolean).join(', ')); flash('Emails copied') } catch {} }}>Copy attendee emails</button>}
             </div>
           )}
-          <a href={`mailto:daddurdayfunclub@gmail.com?subject=${encodeURIComponent(`Report event: ${ev.title}`)}&body=${encodeURIComponent(`Event: ${window.location.href}\n\nWhat happened:`)}`}
-            className="link-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44, marginTop: 16 }}>
-            <Flag size={18} strokeWidth={1.75} /> Report event
-          </a>
+          {user
+            ? <button className="link-btn" onClick={() => setReporting(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44, marginTop: 16 }}><Flag size={18} strokeWidth={1.75} /> Report event</button>
+            : <a href={`mailto:daddurdayfunclub@gmail.com?subject=${encodeURIComponent(`Report event: ${ev.title}`)}&body=${encodeURIComponent(`Event: ${window.location.href}\n\nWhat happened:`)}`} className="link-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44, marginTop: 16 }}><Flag size={18} strokeWidth={1.75} /> Report event</a>}
         </aside>
       </div>
 
@@ -332,7 +384,7 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
         <div className="event-mobile-bar">
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontWeight: 700, fontSize: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{fmt.long(ev.event_date)} · {fmt.time(ev.event_date)}</div>
-            <div style={{ fontSize: 13, color: 'var(--brand-slate)' }}>{ev.isFull ? 'Full · ' : ev.spotsLeft !== null ? `${ev.spotsLeft} spots left · ` : ''}{ev.price || 'Free'}</div>
+            <div style={{ fontSize: 13, color: 'var(--brand-slate)' }}>{ev.isFull ? 'Full · ' : ev.spotsLeft !== null ? `${spotsLabel(ev)} · ` : ''}{ev.price || 'Free'}</div>
           </div>
           {!user ? <button className="btn btn-primary" onClick={onSignupClick}>{ev.isFull ? 'Join for waitlist' : 'Join to RSVP'}</button>
             : ev.isFull ? <button className="btn btn-primary" onClick={() => setShowWait(true)}>Waitlist</button>
@@ -341,6 +393,7 @@ export default function EventDetail({ onSignupClick, onLoginClick }) {
       )}
 
       {showRsvp && <RSVPModal event={ev} onClose={() => setShowRsvp(false)} onSuccess={() => { setShowRsvp(false); flash("You're in. See you there."); loadMine(); load() }} />}
+      {reporting && <ReportModal eventId={ev.id} name={ev.title} onClose={() => setReporting(false)} />}
       {showWait && <RSVPModal event={ev} waitlist onClose={() => setShowWait(false)} onSuccess={() => { setShowWait(false); flash("You're on the waitlist."); loadMine(); load() }} />}
       {toast && <div className="toast success" role="status">{toast}</div>}
     </div>

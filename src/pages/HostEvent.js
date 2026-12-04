@@ -11,7 +11,12 @@ import { CATEGORY_LIST } from '../lib/categories'
 import CategoryIcon from '../components/CategoryIcon'
 import { useEffect } from 'react'
 import { loadTribes } from '../lib/tribes'
-import { repeatDates, REPEAT_LABEL } from '../lib/events'
+import { repeatDates, REPEAT_LABEL, priceText } from '../lib/events'
+import CostField, { costError } from '../components/CostField'
+import PlaceInput from '../components/PlaceInput'
+import MeetingSpotField from '../components/MeetingSpotField'
+import { placesEnabled } from '../lib/places'
+import { CheckCircle } from 'lucide-react'
 
 export default function HostEvent({ onSignupClick, onLoginClick }) {
   const { user, member, loading } = useAuth()
@@ -19,7 +24,7 @@ export default function HostEvent({ onSignupClick, onLoginClick }) {
   const [params] = useSearchParams()
   const [form, setForm] = useState({
     title: '', category: CATEGORY_LIST.includes(params.get('category')) ? params.get('category') : '',
-    date: '', start: '09:00', end: '11:00', location: '', address: '', description: '', age_min: 3, age_max: 14, max_spots: '12', repeat: '', count: 4
+    date: '', start: '09:00', end: '11:00', location: '', address: '', description: '', age_min: 3, age_max: 14, max_spots: '12', capacity_unit: 'families', place_id: null, venue: null, meet: { lat: null, lng: null, note: '' }, repeat: '', count: 4, cost: { paid: false, amount: '', per: 'family' }
   })
   const [tribes, setTribes] = useState([])
   const [tribeId, setTribeId] = useState('')
@@ -52,6 +57,7 @@ export default function HostEvent({ onSignupClick, onLoginClick }) {
     const end = form.end ? new Date(`${form.date}T${form.end}`) : null
     if (start < new Date()) { setError('Pick a date and time in the future.'); return }
     if (end && end <= start) { setError('End time needs to be after the start time.'); return }
+    if (costError(form.cost)) { setError(costError(form.cost)); return }
     setSaving(true); setError('')
     const dates = repeatDates(form.date, form.repeat || null, form.repeat ? Math.min(12, Math.max(2, parseInt(form.count, 10) || 2)) : 1)
     const seriesId = form.repeat ? crypto.randomUUID() : null
@@ -60,8 +66,12 @@ export default function HostEvent({ onSignupClick, onLoginClick }) {
       location: form.location.trim().slice(0, 120), address: form.address.trim().slice(0, 200) || null,
       description: form.description.trim().slice(0, 4000) || null,
       age_min: parseInt(form.age_min, 10) || 0, age_max: parseInt(form.age_max, 10) || 18,
-      max_spots: form.max_spots ? Math.max(1, parseInt(form.max_spots, 10)) : null,
-      price: 'Free', is_active: true, created_by: user.id, tribe_id: tribeId || null,
+      max_spots: form.max_spots ? Math.max(1, parseInt(form.max_spots, 10)) : null, capacity_unit: form.capacity_unit, place_id: form.place_id || null,
+      lat: form.venue?.lat ?? null, lng: form.venue?.lng ?? null, coords_at: form.venue ? new Date().toISOString() : null,
+      meet_lat: form.meet.lat, meet_lng: form.meet.lng, meet_note: form.meet.note.trim().slice(0, 200) || null,
+      price: form.cost.paid ? priceText(form.cost.amount, form.cost.per) : 'Free',
+      price_amount: form.cost.paid ? Math.round(Number(form.cost.amount) * 100) / 100 : null, price_per: form.cost.paid ? form.cost.per : null,
+      is_active: true, created_by: user.id, tribe_id: tribeId || null,
       approval_status: staff ? 'approved' : 'pending',
       series_id: seriesId, repeat_rule: form.repeat || null
     }
@@ -138,10 +148,16 @@ export default function HostEvent({ onSignupClick, onLoginClick }) {
         )}
 
         <div className="form-group"><label className="form-label" htmlFor="h-loc">Where *</label>
-          <input id="h-loc" className="form-input" maxLength={120} value={form.location} onChange={e => set('location', e.target.value)} placeholder="Doheny State Beach" />
-          <div className="form-hint">Use a public place for meetups with families you haven't met yet.</div></div>
+          <PlaceInput id="h-loc" maxLength={120} value={form.location} placeholder="Doheny State Beach"
+            onChange={v => set('location', v)}
+            onPick={p => setForm(f => ({ ...f, location: p.name.slice(0, 120), address: p.address, place_id: p.placeId, venue: p.lat != null ? { lat: p.lat, lng: p.lng } : null, meet: { lat: null, lng: null, note: f.meet.note } }))} />
+          <div className="form-hint">{placesEnabled ? 'Start typing a park, beach or address and pick it from the list. ' : ''}Use a public place for meetups with families you haven't met yet.</div></div>
         <div className="form-group"><label className="form-label" htmlFor="h-addr">Street address</label>
-          <input id="h-addr" className="form-input" maxLength={200} value={form.address} onChange={e => set('address', e.target.value)} placeholder="25300 Dana Point Harbor Dr, Dana Point, CA" /></div>
+          <PlaceInput id="h-addr" value={form.address} placeholder="25300 Dana Point Harbor Dr, Dana Point, CA"
+            onChange={v => setForm(f => ({ ...f, address: v, place_id: null, venue: null }))}
+            onPick={p => setForm(f => ({ ...f, address: p.address, place_id: p.placeId, location: f.location || p.name.slice(0, 120), venue: p.lat != null ? { lat: p.lat, lng: p.lng } : null }))} />
+          {form.place_id && <div className="form-hint" style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--success)', fontWeight: 600 }}><CheckCircle size={16} strokeWidth={2} /> Verified address</div>}</div>
+        <MeetingSpotField venue={form.venue} value={form.meet} onChange={v => set('meet', v)} />
 
         <div className="form-group"><label className="form-label" htmlFor="h-desc">What you'll do</label>
           <textarea id="h-desc" className="form-input" rows={6} maxLength={4000} value={form.description} onChange={e => set('description', e.target.value)}
@@ -152,13 +168,20 @@ export default function HostEvent({ onSignupClick, onLoginClick }) {
             <input id="h-amin" type="number" min="0" max="18" className="form-input" value={form.age_min} onChange={e => set('age_min', e.target.value)} /></div>
           <div className="form-group"><label className="form-label" htmlFor="h-amax">to</label>
             <input id="h-amax" type="number" min="0" max="18" className="form-input" value={form.age_max} onChange={e => set('age_max', e.target.value)} /></div>
-          <div className="form-group"><label className="form-label" htmlFor="h-spots">Max families</label>
-            <input id="h-spots" type="number" min="1" max="200" className="form-input" value={form.max_spots} onChange={e => set('max_spots', e.target.value)} />
-            <div className="form-hint">Leave blank for no limit</div></div>
+          <div className="form-group" style={{ gridColumn: 'span 2' }}><label className="form-label" htmlFor="h-spots">Limit</label>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <input id="h-spots" type="number" min="1" max="200" className="form-input" style={{ flex: '0 0 84px' }} value={form.max_spots} onChange={e => set('max_spots', e.target.value)} />
+              <select className="form-select" value={form.capacity_unit} onChange={e => set('capacity_unit', e.target.value)} aria-label="Limit counts">
+                <option value="families">families</option>
+                <option value="kids">kids</option>
+              </select>
+            </div>
+            <div className="form-hint">Blank for no limit. Pick kids when it's about supplies, like 12 birdhouse kits.</div></div>
         </div>
+        <CostField id="h-cost" value={form.cost} onChange={v => set('cost', v)} />
 
         <div style={{ background: 'var(--surface-white)', border: '1px solid var(--border-subtle)', padding: 16, borderRadius: 'var(--radius)', fontSize: 14, lineHeight: 1.55, margin: '8px 0 24px' }}>
-          As host, you'll welcome families and follow the <Link to="/code-of-conduct">Code of Conduct</Link>. Every parent supervises their own kids. Events are free for now.
+          As host, you'll welcome families and follow the <Link to="/code-of-conduct">Code of Conduct</Link>. Every parent supervises their own kids.
         </div>
         <button type="submit" className="btn btn-primary btn-lg" disabled={saving} aria-busy={saving}>{saving ? <span className="spinner" /> : staff ? (form.repeat ? `Post ${form.count} dates` : 'Post event') : 'Send for approval'}</button>
         {error && <p className="form-error" role="alert" style={{ marginTop: 10 }}>{error}</p>}

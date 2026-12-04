@@ -2,7 +2,8 @@
 // tribe, kids' ages (never names), about, Saturdays attended and hosted.
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, Flag, Ban, MessageCircle } from 'lucide-react'
+import ReportModal from '../components/ReportModal'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
 
@@ -12,6 +13,15 @@ export default function MemberProfile({ onSignupClick, onLoginClick }) {
   const { id } = useParams()
   const { user, loading } = useAuth()
   const [p, setP] = useState(undefined)
+  const [reporting, setReporting] = useState(false)
+  const [blockStep, setBlockStep] = useState(0)
+  const [blocked, setBlocked] = useState(false)
+  const [canMsg, setCanMsg] = useState(false)
+
+  async function block() {
+    const { error } = await supabase.from('member_blocks').insert({ blocker_id: user.id, blocked_id: id })
+    if (!error || /duplicate|unique/.test(error.message)) setBlocked(true)
+  }
 
   useEffect(() => {
     if (!user) return
@@ -20,6 +30,7 @@ export default function MemberProfile({ onSignupClick, onLoginClick }) {
       setP(row)
       if (row) document.title = `${row.display_name} | Daddurday Fun Club`
     })
+    if (user.id !== id) supabase.rpc('can_message', { p_other: id }).then(({ data }) => setCanMsg(!!data))
   }, [id, user])
 
   if (loading) return <div className="loading-center"><div className="spinner" /></div>
@@ -90,7 +101,23 @@ export default function MemberProfile({ onSignupClick, onLoginClick }) {
             This is how other members see you. <Link to="/dashboard?tab=profile" style={{ color: 'var(--accent-text)', fontWeight: 600 }}>Edit your profile</Link>
           </p>
         )}
-        {p.tribe_slug && <Link to={`/tribes/${p.tribe_slug}`} className="btn btn-secondary" style={{ marginTop: 24 }}>See the {p.tribe} tribe</Link>}
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 24 }}>
+          {!mine && !blocked && canMsg && <Link to={`/messages/${p.id}`} className="btn btn-primary"><MessageCircle size={18} strokeWidth={2} /> Message {p.display_name.split(' ')[0]}</Link>}
+          {p.tribe_slug && <Link to={`/tribes/${p.tribe_slug}`} className="btn btn-secondary">See the {p.tribe} tribe</Link>}
+        </div>
+        {!mine && (
+          <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap', marginTop: 40, paddingTop: 16, borderTop: '1px solid var(--border-subtle)' }}>
+            <button className="link-btn" onClick={() => setReporting(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44 }}><Flag size={18} strokeWidth={1.75} /> Report {p.display_name}</button>
+            {blocked ? <span style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, color: 'var(--brand-slate)' }}>Blocked. You won't see each other on profiles or who's-going lists. Undo it in your profile settings.</span>
+              : blockStep === 0 ? <button className="link-btn" onClick={() => setBlockStep(1)} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44, color: 'var(--brand-slate)' }}><Ban size={18} strokeWidth={1.75} /> Block</button>
+              : <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 14 }}>Hide each other on profiles and who's-going lists?</span>
+                  <button className="btn btn-secondary btn-sm" onClick={block}>Yes, block</button>
+                  <button className="link-btn" style={{ minHeight: 44 }} onClick={() => setBlockStep(0)}>Cancel</button>
+                </span>}
+          </div>
+        )}
+        {reporting && <ReportModal memberId={p.id} name={p.display_name} onClose={() => setReporting(false)} />}
       </div>
     </div>
   )
